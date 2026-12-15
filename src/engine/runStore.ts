@@ -1,0 +1,753 @@
+import { create } from 'zustand';
+import type {
+  BlindDef,
+  CardEdition,
+  CardInstance,
+  JokerId,
+  QuizMode,
+  QuizQuestion,
+  SaveData,
+  ScoreResult,
+  ScoreStep,
+  Settings,
+} from '@/types/game';
+import { VOCAB, getWord } from '@/data/vocab';
+import { JOKER_BY_ID, JOKERS, MAX_JOKERS } from '@/data/jokers';
+import {
+  DISCARDS_PER_BLIND,
+  HANDS_PER_BLIND,
+  HAND_SIZE,
+  MAX_ANTE,
+  START_MONEY,
+  getBlind,
+  interestFor,
+} from './blinds';
+import { drawCards, shuffle } from './deck';
+import { MAX_PLAY } from './evaluateHand';
+import { generateQuestion } from './quiz';
+import { defaultSave, parseSave } from './saveSchema';
+import { scoreHand, type PlayedCard } from './scoring';
+import { drawWeight, updateSrs } from './srs';
+import { loadSaveRaw, writeSaveRaw } from '@/platform/desktop';
+import { setAudio, sfx } from '@/audio/sfx';
+
+export type Phase = 'title' | 'play' | 'quiz' | 'scoring' | 'round_clear' | 'shop' | 'victory' | 'gameover';
+
+export interface ShopJokerOffer {
+  id: JokerId;
+  sold: boolean;
+}
+
+export interface ShopState {
+  jokers: ShopJokerOffer[];
+  packChoices: CardInstance[];
+  packBought: boolean;
+  enhanceEdition: CardEdition;
+  enhancePrice: number;
+  enhanceBought: boolean;
+  rerollCost: number;
+}
+
+export interface QuizState {
+  played: CardInstance[];
+  questions: QuizQuestion[];
+  index: number;
+  results: { uid: string; wordId: string; correct: boolean; responseMs: number }[];
+  questionStartedAt: number;
+  feedback: { chosen: number; correct: boolean } | null;
+}
+
+export interface ScoringPlayback {
+  played: PlayedCard[];
+  result: ScoreResult;
+  stepIndex: number;
+  displayChips: number;
+  displayMult: number;
+  activeUid: string | null;
+  activeJokerId: JokerId | null;
+  floatingText: string;
+  floatingTone: ScoreStep['tone'];
+  done: boolean;
+}
+
+export interface RoundSummary {
+  blind: BlindDef;
+  blindReward: number;
+  handsBonus: number;
+  interest: number;
+  totalEarned: number;
+}
+
+interface GameStore {
+  hydrated: boolean;
+  save: SaveData;
+  phase: Phase;
+  ante: number;
+  blindIndex: number;
+  blind: BlindDef;
+  score: number;
+  handsLeft: number;
+  discardsLeft: number;
+  handsPlayedThisBlind: number;
+  money: number;
+  deck: CardInstance[];
+  drawPile: CardInstance[];
+  discardPile: CardInstance[];
+  hand: CardInstance[];
+  selected: string[];
+  jokers: JokerId[];
+  quiz: QuizState | null;
+  playback: ScoringPlayback | null;
+  roundSummary: RoundSummary | null;
+  shop: ShopState | null;
+  modal: 'none' | 'vortaro' | 'help' | 'settings';
+  toast: string | null;
+  alwaysOnTop: boolean;
+  sortMode: 'pos' | 'theme';
+
+  init: () => Promise<void>;
+  setModal: (m: 'none' | 'vortaro' | 'help' | 'settings') => void;
+  showToast: (msg: string) => void;
+  setAlwaysOnTop: (on: boolean) => void;
+  updateSettings: (patch: Partial<Settings>) => void;
+  toggleSort: () => void;
+
+  startNewRun: () => void;
+  goTitle: () => void;
+  toggleSelect: (uid: string) => void;
+  clearSelection: () => void;
+  discardSelected: () => void;
+  startPlay: () => void;
+  answerQuiz: (optionIndex: number) => void;
+  advanceQuiz: () => void;
+  tickScoringStep: () => void;
+  finishScoring: () => void;
+  openShop: () => void;
+  buyJoker: (offerIdx: number) => void;
+  sellJoker: (slotIdx: number) => void;
+  moveJoker: (slotIdx: number, dir: -1 | 1) => void;
+  pickPackCard: (uid: string) => void;
+  buyEnhance: () => void;
+  rerollShop: () => void;
+  nextBlind: () => void;
+}
+
+let uidCounter = 1;
+const nextUid = () => `c_${uidCounter++}`;
+
+function buildStarterDeck(): CardInstance[] {
+  // 精选 32 张平衡起手牌库：覆盖 4 大词性与多个同根词族，让第一局就能搓出爽感牌型
+  const byPos = {
+    noun: VOCAB.filter((v) => v.pos === 'noun'),
+    adj: VOCAB.filter((v) => v.pos === 'adj'),
+    verb: VOCAB.filter((v) => v.pos === 'verb'),
+    adv: VOCAB.filter((v) => v.pos === 'adv'),
+  };
+  const chosen = [
+    ...shuffle(byPos.noun, Math.random).slice(0, 10),
+    ...shuffle(byPos.adj, Math.random).slice(0, 8),
+    ...shuffle(byPos.verb, Math.random).slice(0, 8),
+    ...shuffle(byPos.adv, Math.random).slice(0, 6),
+  ];
+  return shuffle(chosen, Math.random).map((w, i) => ({
+    uid: nextUid(),
+    wordId: w.id,
+    edition: i === 0 ? 'foil' : 'base',
+  }));
+}
+
+function sortHandCards(cards: CardInstance[], mode: 'pos' | 'theme'): CardInstance[] {
+  const posIdx = { noun: 0, adj: 1, verb: 2, adv: 3 };
+  return [...cards].sort((a, b) => {
+    const wa = getWord(a.wordId);
+    const wb = getWord(b.wordId);
+    if (mode === 'pos') {
+      if (posIdx[wa.pos] !== posIdx[wb.pos]) return posIdx[wa.pos] - posIdx[wb.pos];
+      return wa.eo.localeCompare(wb.eo);
+    }
+    if (wa.theme !== wb.theme) return wa.theme.localeCompare(wb.theme);
+    return wa.eo.localeCompare(wb.eo);
+  });
+}
+
+function buildShop(ownedJokers: JokerId[], deck: CardInstance[]): ShopState {
+  const pool = shuffle(
+    JOKERS.filter((j) => !ownedJokers.includes(j.id)),
+    Math.random,
+  );
+  const jokers: ShopJokerOffer[] = pool.slice(0, 3).map((j) => ({ id: j.id, sold: false }));
+  const ownedIds = new Set(deck.map((c) => c.wordId));
+  const unseen = shuffle(
+    VOCAB.filter((w) => !ownedIds.has(w.id)),
+    Math.random,
+  );
+  const fallback = shuffle(VOCAB, Math.random);
+  const packWords = [...unseen, ...fallback].slice(0, 3);
+  const editions: CardEdition[] = ['foil', 'holo', 'polychrome'];
+  const enhanceEdition = editions[Math.floor(Math.random() * editions.length)];
+  const enhancePrice = enhanceEdition === 'polychrome' ? 6 : 4;
+  return {
+    jokers,
+    packChoices: packWords.map((w, idx) => ({
+      uid: nextUid(),
+      wordId: w.id,
+      edition: idx === 0 && Math.random() < 0.35 ? 'foil' : 'base',
+    })),
+    packBought: false,
+    enhanceEdition,
+    enhancePrice,
+    enhanceBought: false,
+    rerollCost: 3,
+  };
+}
+
+let toastTimer: ReturnType<typeof setTimeout> | null = null;
+
+export const useGameStore = create<GameStore>((set, get) => {
+  const persist = (save: SaveData) => {
+    void writeSaveRaw(JSON.stringify(save));
+  };
+
+  const setupBlind = (ante: number, blindIndex: number, deck: CardInstance[], save: SaveData, sortMode: 'pos' | 'theme') => {
+    const blind = getBlind(ante, blindIndex);
+    const now = Date.now();
+    const weightOf = (c: CardInstance) => drawWeight(save.srs[c.wordId], now);
+    const drawn = drawCards({ draw: shuffle(deck, Math.random), discard: [] }, HAND_SIZE, weightOf, Math.random);
+    const isAvara = blind.boss === 'avara';
+    return {
+      ante,
+      blindIndex,
+      blind,
+      score: 0,
+      handsLeft: isAvara ? HANDS_PER_BLIND - 1 : HANDS_PER_BLIND,
+      discardsLeft: isAvara ? DISCARDS_PER_BLIND - 1 : DISCARDS_PER_BLIND,
+      handsPlayedThisBlind: 0,
+      drawPile: drawn.draw,
+      discardPile: drawn.discard,
+      hand: sortHandCards(drawn.drawn, sortMode),
+      selected: [] as string[],
+      quiz: null,
+      playback: null,
+      roundSummary: null,
+      shop: null,
+      phase: 'play' as Phase,
+    };
+  };
+
+  return {
+    hydrated: false,
+    save: defaultSave(),
+    phase: 'title',
+    ante: 1,
+    blindIndex: 0,
+    blind: getBlind(1, 0),
+    score: 0,
+    handsLeft: HANDS_PER_BLIND,
+    discardsLeft: DISCARDS_PER_BLIND,
+    handsPlayedThisBlind: 0,
+    money: START_MONEY,
+    deck: [],
+    drawPile: [],
+    discardPile: [],
+    hand: [],
+    selected: [],
+    jokers: [],
+    quiz: null,
+    playback: null,
+    roundSummary: null,
+    shop: null,
+    modal: 'none',
+    toast: null,
+    alwaysOnTop: false,
+    sortMode: 'pos',
+
+    async init() {
+      const raw = await loadSaveRaw();
+      const save = parseSave(raw);
+      setAudio(save.settings.volume, save.settings.muted);
+      set({ save, hydrated: true });
+    },
+
+    setModal(modal) {
+      sfx.click();
+      set({ modal });
+    },
+
+    showToast(msg) {
+      if (toastTimer) clearTimeout(toastTimer);
+      set({ toast: msg });
+      toastTimer = setTimeout(() => set({ toast: null }), 2600);
+    },
+
+    setAlwaysOnTop(alwaysOnTop) {
+      set({ alwaysOnTop });
+    },
+
+    updateSettings(patch) {
+      const prev = get().save;
+      const nextSettings = { ...prev.settings, ...patch };
+      setAudio(nextSettings.volume, nextSettings.muted);
+      const nextSave: SaveData = { ...prev, settings: nextSettings };
+      set({ save: nextSave });
+      persist(nextSave);
+    },
+
+    toggleSort() {
+      sfx.click();
+      const next = get().sortMode === 'pos' ? 'theme' : 'pos';
+      set((s) => ({ sortMode: next, hand: sortHandCards(s.hand, next) }));
+    },
+
+    startNewRun() {
+      sfx.deal();
+      const deck = buildStarterDeck();
+      const prevSave = get().save;
+      const save: SaveData = {
+        ...prevSave,
+        stats: { ...prevSave.stats, runs: prevSave.stats.runs + 1 },
+      };
+      persist(save);
+      const blindState = setupBlind(1, 0, deck, save, get().sortMode);
+      set({
+        save,
+        deck,
+        money: START_MONEY,
+        jokers: [],
+        modal: 'none',
+        ...blindState,
+      });
+    },
+
+    goTitle() {
+      sfx.click();
+      set({ phase: 'title', modal: 'none', quiz: null, playback: null });
+    },
+
+    toggleSelect(uid) {
+      const { phase, selected } = get();
+      if (phase !== 'play') return;
+      if (selected.includes(uid)) {
+        sfx.deselect();
+        set({ selected: selected.filter((id) => id !== uid) });
+      } else {
+        if (selected.length >= MAX_PLAY) {
+          get().showToast(`每次最多打出 ${MAX_PLAY} 张词卡`);
+          return;
+        }
+        sfx.select();
+        set({ selected: [...selected, uid] });
+      }
+    },
+
+    clearSelection() {
+      if (get().selected.length === 0) return;
+      sfx.deselect();
+      set({ selected: [] });
+    },
+
+    discardSelected() {
+      const s = get();
+      if (s.phase !== 'play' || s.selected.length === 0 || s.discardsLeft <= 0) return;
+      sfx.discard();
+      const selSet = new Set(s.selected);
+      const kept = s.hand.filter((c) => !selSet.has(c.uid));
+      const tossed = s.hand.filter((c) => selSet.has(c.uid));
+      const now = Date.now();
+      const drawn = drawCards(
+        { draw: s.drawPile, discard: [...s.discardPile, ...tossed] },
+        HAND_SIZE - kept.length,
+        (c) => drawWeight(s.save.srs[c.wordId], now),
+        Math.random,
+      );
+      set({
+        hand: sortHandCards([...kept, ...drawn.drawn], s.sortMode),
+        drawPile: drawn.draw,
+        discardPile: drawn.discard,
+        selected: [],
+        discardsLeft: s.discardsLeft - 1,
+      });
+    },
+
+    startPlay() {
+      const s = get();
+      if (s.phase !== 'play' || s.selected.length === 0 || s.handsLeft <= 0) return;
+      sfx.click();
+      const selSet = new Set(s.selected);
+      const played = s.hand.filter((c) => selSet.has(c.uid));
+      const isMuta = s.blind.boss === 'muta';
+      const isRapida = s.blind.boss === 'rapida';
+      const questions = played.map((c, idx) => {
+        const mode: QuizMode = isMuta ? 'zh2eo' : idx % 2 === 1 && s.ante >= 2 ? 'zh2eo' : 'eo2zh';
+        return generateQuestion(c.uid, getWord(c.wordId), VOCAB, mode, Math.random, isRapida ? 6000 : 0);
+      });
+      set({
+        phase: 'quiz',
+        quiz: {
+          played,
+          questions,
+          index: 0,
+          results: [],
+          questionStartedAt: performance.now(),
+          feedback: null,
+        },
+      });
+    },
+
+    answerQuiz(optionIndex) {
+      const s = get();
+      if (s.phase !== 'quiz' || !s.quiz || s.quiz.feedback) return;
+      const q = s.quiz.questions[s.quiz.index];
+      const elapsed = Math.max(0, Math.round(performance.now() - s.quiz.questionStartedAt));
+      const correct = optionIndex === q.correctIndex;
+      if (correct) sfx.right();
+      else sfx.wrong();
+
+      const now = Date.now();
+      const nextSrs = {
+        ...s.save.srs,
+        [q.wordId]: updateSrs(s.save.srs[q.wordId], q.wordId, correct, now),
+      };
+      const nextSave: SaveData = {
+        ...s.save,
+        srs: nextSrs,
+        stats: {
+          ...s.save.stats,
+          answered: s.save.stats.answered + 1,
+          correct: s.save.stats.correct + (correct ? 1 : 0),
+        },
+      };
+      persist(nextSave);
+
+      set({
+        save: nextSave,
+        quiz: {
+          ...s.quiz,
+          results: [...s.quiz.results, { uid: q.uid, wordId: q.wordId, correct, responseMs: elapsed }],
+          feedback: { chosen: optionIndex, correct },
+        },
+      });
+    },
+
+    advanceQuiz() {
+      const s = get();
+      if (s.phase !== 'quiz' || !s.quiz || !s.quiz.feedback) return;
+      const nextIdx = s.quiz.index + 1;
+      if (nextIdx < s.quiz.questions.length) {
+        set({
+          quiz: {
+            ...s.quiz,
+            index: nextIdx,
+            questionStartedAt: performance.now(),
+            feedback: null,
+          },
+        });
+        return;
+      }
+
+      // 全部答完，进入逐拍结算动画
+      const playedCards: PlayedCard[] = s.quiz.played.map((card, i) => ({
+        card,
+        word: getWord(card.wordId),
+        correct: s.quiz!.results[i].correct,
+      }));
+      const avgResponseMs =
+        s.quiz.results.reduce((acc, r) => acc + r.responseMs, 0) / Math.max(1, s.quiz.results.length);
+      const result = scoreHand({
+        played: playedCards,
+        jokers: s.jokers,
+        handsPlayedThisBlind: s.handsPlayedThisBlind,
+        avgResponseMs,
+      });
+
+      const first = result.steps[0];
+      set({
+        phase: 'scoring',
+        quiz: null,
+        playback: {
+          played: playedCards,
+          result,
+          stepIndex: -1,
+          displayChips: first ? first.chips : 0,
+          displayMult: first ? first.mult : 0,
+          activeUid: null,
+          activeJokerId: null,
+          floatingText: result.rank ? `${result.rank.zh} (${result.rank.name})` : '全错 · 0 分',
+          floatingTone: result.rank ? 'neutral' : 'bad',
+          done: result.steps.length === 0,
+        },
+      });
+    },
+
+    tickScoringStep() {
+      const s = get();
+      if (s.phase !== 'scoring' || !s.playback || s.playback.done) return;
+      const nextIdx = s.playback.stepIndex + 1;
+      const steps = s.playback.result.steps;
+      if (nextIdx >= steps.length) {
+        if (s.playback.result.total > 0) sfx.total();
+        set({
+          playback: {
+            ...s.playback,
+            activeUid: null,
+            activeJokerId: null,
+            floatingText: s.playback.result.total > 0 ? `+${s.playback.result.total} 分!` : '0 分',
+            floatingTone: s.playback.result.total > 0 ? 'chips' : 'bad',
+            done: true,
+          },
+        });
+        return;
+      }
+
+      const step = steps[nextIdx];
+      if (step.tone === 'chips') sfx.chip(nextIdx);
+      else if (step.tone === 'mult') sfx.mult();
+      else if (step.tone === 'xmult') sfx.xmult();
+      else if (step.tone === 'bad') sfx.fizzle();
+      else if (step.tone === 'money') sfx.coin();
+      else sfx.click();
+
+      set({
+        playback: {
+          ...s.playback,
+          stepIndex: nextIdx,
+          displayChips: step.chips,
+          displayMult: step.mult,
+          activeUid: step.uid ?? null,
+          activeJokerId: step.jokerId ?? null,
+          floatingText: step.text,
+          floatingTone: step.tone,
+        },
+      });
+    },
+
+    finishScoring() {
+      const s = get();
+      if (s.phase !== 'scoring' || !s.playback) return;
+      const { result, played } = s.playback;
+      const newScore = s.score + result.total;
+      const newMoney = s.money + result.money;
+      const handsLeft = s.handsLeft - 1;
+      const playedIds = new Set(played.map((p) => p.card.uid));
+      const kept = s.hand.filter((c) => !playedIds.has(c.uid));
+      const discarded = [...s.discardPile, ...played.map((p) => p.card)];
+
+      let save = s.save;
+      if (result.total > save.stats.bestHand) {
+        save = { ...save, stats: { ...save.stats, bestHand: result.total } };
+        persist(save);
+      }
+
+      // 达成目标分 -> 过关！
+      if (newScore >= s.blind.target) {
+        sfx.clear();
+        const blindReward = s.blind.reward;
+        const handsBonus = handsLeft;
+        const interest = interestFor(newMoney);
+        const totalEarned = blindReward + handsBonus + interest;
+
+        if (s.ante >= MAX_ANTE && s.blindIndex === 2) {
+          const winSave: SaveData = {
+            ...save,
+            stats: { ...save.stats, bestAnte: Math.max(save.stats.bestAnte, MAX_ANTE) },
+          };
+          persist(winSave);
+          set({
+            save: winSave,
+            score: newScore,
+            money: newMoney + totalEarned,
+            handsLeft,
+            playback: null,
+            roundSummary: { blind: s.blind, blindReward, handsBonus, interest, totalEarned },
+            phase: 'victory',
+          });
+          return;
+        }
+
+        const clearSave: SaveData = {
+          ...save,
+          stats: { ...save.stats, bestAnte: Math.max(save.stats.bestAnte, s.ante) },
+        };
+        persist(clearSave);
+        set({
+          save: clearSave,
+          score: newScore,
+          money: newMoney + totalEarned,
+          handsLeft,
+          playback: null,
+          selected: [],
+          roundSummary: { blind: s.blind, blindReward, handsBonus, interest, totalEarned },
+          phase: 'round_clear',
+        });
+        return;
+      }
+
+      // 出牌用尽仍未达标 -> 失败
+      if (handsLeft <= 0) {
+        sfx.lose();
+        set({
+          save,
+          score: newScore,
+          money: newMoney,
+          handsLeft: 0,
+          playback: null,
+          selected: [],
+          phase: 'gameover',
+        });
+        return;
+      }
+
+      // 继续当前盲注，补满手牌
+      sfx.deal();
+      const now = Date.now();
+      const drawn = drawCards(
+        { draw: s.drawPile, discard: discarded },
+        HAND_SIZE - kept.length,
+        (c) => drawWeight(save.srs[c.wordId], now),
+        Math.random,
+      );
+      set({
+        save,
+        score: newScore,
+        money: newMoney,
+        handsLeft,
+        handsPlayedThisBlind: s.handsPlayedThisBlind + 1,
+        hand: sortHandCards([...kept, ...drawn.drawn], s.sortMode),
+        drawPile: drawn.draw,
+        discardPile: drawn.discard,
+        selected: [],
+        playback: null,
+        phase: 'play',
+      });
+    },
+
+    openShop() {
+      sfx.coin();
+      const s = get();
+      set({
+        phase: 'shop',
+        shop: buildShop(s.jokers, s.deck),
+        roundSummary: null,
+      });
+    },
+
+    buyJoker(offerIdx) {
+      const s = get();
+      if (!s.shop) return;
+      const offer = s.shop.jokers[offerIdx];
+      if (!offer || offer.sold) return;
+      const def = JOKER_BY_ID[offer.id];
+      if (s.jokers.length >= MAX_JOKERS) {
+        s.showToast(`小丑槽已满（最多 ${MAX_JOKERS} 张）`);
+        return;
+      }
+      if (s.money < def.price) {
+        s.showToast('金币不足');
+        return;
+      }
+      sfx.coin();
+      const nextJokers = [...s.jokers, offer.id];
+      const nextShopOffers = s.shop.jokers.map((o, i) => (i === offerIdx ? { ...o, sold: true } : o));
+      let save = s.save;
+      if (!save.seenJokers.includes(offer.id)) {
+        save = { ...save, seenJokers: [...save.seenJokers, offer.id] };
+        persist(save);
+      }
+      set({
+        save,
+        money: s.money - def.price,
+        jokers: nextJokers,
+        shop: { ...s.shop, jokers: nextShopOffers },
+      });
+    },
+
+    sellJoker(slotIdx) {
+      const s = get();
+      const id = s.jokers[slotIdx];
+      if (!id) return;
+      const refund = Math.max(1, Math.floor(JOKER_BY_ID[id].price / 2));
+      sfx.coin();
+      set({
+        jokers: s.jokers.filter((_, i) => i !== slotIdx),
+        money: s.money + refund,
+      });
+      s.showToast(`出售 ${JOKER_BY_ID[id].zh}，获得 $${refund}`);
+    },
+
+    moveJoker(slotIdx, dir) {
+      const s = get();
+      const target = slotIdx + dir;
+      if (target < 0 || target >= s.jokers.length) return;
+      sfx.click();
+      const next = [...s.jokers];
+      [next[slotIdx], next[target]] = [next[target], next[slotIdx]];
+      set({ jokers: next });
+    },
+
+    pickPackCard(uid) {
+      const s = get();
+      if (!s.shop || s.shop.packBought) return;
+      if (s.money < 3) {
+        s.showToast('开词书卡包需要 $3');
+        return;
+      }
+      const chosen = s.shop.packChoices.find((c) => c.uid === uid);
+      if (!chosen) return;
+      sfx.coin();
+      set({
+        money: s.money - 3,
+        deck: [...s.deck, chosen],
+        shop: { ...s.shop, packBought: true },
+      });
+      s.showToast(`已将「${getWord(chosen.wordId).eo}」加入牌库！`);
+    },
+
+    buyEnhance() {
+      const s = get();
+      if (!s.shop || s.shop.enhanceBought) return;
+      if (s.money < s.shop.enhancePrice) {
+        s.showToast('金币不足');
+        return;
+      }
+      const baseCards = s.deck.filter((c) => c.edition === 'base');
+      const target = baseCards.length > 0 ? baseCards[Math.floor(Math.random() * baseCards.length)] : s.deck[0];
+      if (!target) return;
+      sfx.xmult();
+      const ed = s.shop.enhanceEdition;
+      const nextDeck = s.deck.map((c) => (c.uid === target.uid ? { ...c, edition: ed } : c));
+      set({
+        money: s.money - s.shop.enhancePrice,
+        deck: nextDeck,
+        shop: { ...s.shop, enhanceBought: true },
+      });
+      const label = ed === 'foil' ? '闪箔' : ed === 'holo' ? '全息' : '多彩';
+      s.showToast(`「${getWord(target.wordId).eo}」已升级为${label}卡！`);
+    },
+
+    rerollShop() {
+      const s = get();
+      if (!s.shop) return;
+      if (s.money < s.shop.rerollCost) {
+        s.showToast('金币不足');
+        return;
+      }
+      sfx.deal();
+      const fresh = buildShop(s.jokers, s.deck);
+      set({
+        money: s.money - s.shop.rerollCost,
+        shop: { ...fresh, rerollCost: s.shop.rerollCost + 1 },
+      });
+    },
+
+    nextBlind() {
+      sfx.deal();
+      const s = get();
+      let ante = s.ante;
+      let blindIndex = s.blindIndex + 1;
+      if (blindIndex > 2) {
+        ante += 1;
+        blindIndex = 0;
+      }
+      set(setupBlind(ante, blindIndex, s.deck, s.save, s.sortMode));
+    },
+  };
+});
