@@ -29,7 +29,7 @@ import {
   getBlind,
   interestFor,
 } from './blinds';
-import { drawCards, shuffle } from './deck';
+import { buildStructuredDeck, drawCards, shuffle } from './deck';
 import { MAX_PLAY, RANK_ORDER } from './evaluateHand';
 import { generateQuestion } from './quiz';
 import { defaultSave, parseSave } from './saveSchema';
@@ -190,35 +190,7 @@ function rollSkipTags(): [SkipTagId, SkipTagId] {
 }
 
 function buildStarterDeck(enabledThemes: Theme[]): CardInstance[] {
-  const all = getAllVocab();
-  const themeSet = new Set(enabledThemes);
-  const pool = all.filter((w) => w.custom || themeSet.has(w.theme));
-  const source = pool.length >= 24 ? pool : all;
-  const byPos = {
-    noun: source.filter((v) => v.pos === 'noun'),
-    adj: source.filter((v) => v.pos === 'adj'),
-    verb: source.filter((v) => v.pos === 'verb'),
-    adv: source.filter((v) => v.pos === 'adv'),
-  };
-  const chosen = [
-    ...shuffle(byPos.noun, Math.random).slice(0, 10),
-    ...shuffle(byPos.adj, Math.random).slice(0, 8),
-    ...shuffle(byPos.verb, Math.random).slice(0, 8),
-    ...shuffle(byPos.adv, Math.random).slice(0, 6),
-  ];
-  const used = new Set(chosen.map((w) => w.id));
-  for (const w of shuffle(source, Math.random)) {
-    if (chosen.length >= 32) break;
-    if (!used.has(w.id)) {
-      used.add(w.id);
-      chosen.push(w);
-    }
-  }
-  return shuffle(chosen, Math.random).map((w, i) => ({
-    uid: nextUid(),
-    wordId: w.id,
-    edition: i === 0 ? 'foil' : 'base',
-  }));
+  return buildStructuredDeck(getAllVocab(), enabledThemes, nextUid, Math.random);
 }
 
 function sortHandCards(cards: CardInstance[], mode: 'pos' | 'theme'): CardInstance[] {
@@ -357,7 +329,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       const save = parseSave(raw);
       registerCustomWords(save.customWords);
       setAudio(save.settings.volume, save.settings.muted);
-      setSpeechAudio(save.settings.volume, save.settings.muted);
+      setSpeechAudio(save.settings.volume, save.settings.muted, save.settings.speechSpeed);
       bgm.configure(save.settings.bgmVolume, save.settings.bgmMuted, save.settings.muted);
       set({ save, hydrated: true });
     },
@@ -381,7 +353,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       const prev = get().save;
       const nextSettings = { ...prev.settings, ...patch };
       setAudio(nextSettings.volume, nextSettings.muted);
-      setSpeechAudio(nextSettings.volume, nextSettings.muted);
+      setSpeechAudio(nextSettings.volume, nextSettings.muted, nextSettings.speechSpeed);
       bgm.configure(nextSettings.bgmVolume, nextSettings.bgmMuted, nextSettings.muted);
       const nextSave: SaveData = { ...prev, settings: nextSettings };
       set({ save: nextSave });

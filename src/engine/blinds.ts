@@ -6,8 +6,8 @@ export const DISCARDS_PER_BLIND = 3;
 export const HAND_SIZE = 7;
 export const START_MONEY = 4;
 
-// Ante 1-8 基础目标分曲线；进入无尽模式（Ante > 8）按指数翻倍攀升
-const ANTE_BASE = [250, 600, 1200, 2400, 4800, 9000, 16000, 28000];
+// Ante 1-8 克制滚雪球目标分曲线；进入无尽模式（Ante > 8）按指数攀升
+const ANTE_BASE = [300, 700, 1500, 3000, 5500, 9500, 15000, 24000];
 
 export const BOSSES: Record<BossId, { name: string; zh: string; desc: string }> = {
   rapida: { name: 'La Rapida', zh: '疾风者', desc: '每道题限时 6 秒，超时算答错' },

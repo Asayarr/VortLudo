@@ -6,6 +6,7 @@ import { useGameStore } from '@/engine/runStore';
 import type { HandRankId } from '@/types/game';
 import { WordCard } from './WordCard';
 import { sfx } from '@/audio/sfx';
+import { speakEsperanto } from '@/audio/eoSpeech';
 
 const RANK_DEMOS: Record<HandRankId, { wordIds: string[]; tip: string }> = {
   radika4: {
@@ -38,7 +39,7 @@ const RANK_DEMOS: Record<HandRankId, { wordIds: string[]; tip: string }> = {
   },
   plena: {
     wordIds: ['domo', 'nova', 'lerni', 'ofte'],
-    tip: '稳健过渡牌型：凑齐 -o -a -i -e 四种词性；抽到 ĉi- 全能星小丑可 ×3 变身主力！',
+    tip: '扎实 4 牌主力：凑齐 -o -a -i -e 四种词性；搭配 ĉi- 全能星小丑可 ×2.5 爆分！',
   },
   paro: {
     wordIds: ['amiko', 'lingvo'],
@@ -241,6 +242,22 @@ export function SettingsModal() {
               onChange={(e) => updateSettings({ autoSpeak: e.target.checked })}
             />
           </label>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+            <span>世界语朗读语速 (<span className="num">{settings.speechSpeed} WPM</span>)</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <input
+                type="range"
+                min={75}
+                max={150}
+                step={5}
+                value={settings.speechSpeed}
+                onChange={(e) => updateSettings({ speechSpeed: Number(e.target.value) })}
+              />
+              <button className="px-btn sm blue" onClick={() => void speakEsperanto('Saluton, samideano!')}>
+                试听
+              </button>
+            </div>
+          </div>
           <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <span>界面语言（简体中文 / Esperanto）</span>
             <button

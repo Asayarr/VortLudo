@@ -39,17 +39,21 @@ export function WordCard({
   const word = getWord(card.wordId);
   const suit = SUITS[word.pos];
   const parts = labelParts(word.parts, word.root);
-  const [tilt, setTilt] = useState({ rx: 0, ry: 0 });
+  const [tilt, setTilt] = useState({ rx: 0, ry: 0, mx: 50, my: 50 });
 
   const onMove = (e: MouseEvent<HTMLDivElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
-    const nx = (e.clientX - r.left) / r.width - 0.5;
-    const ny = (e.clientY - r.top) / r.height - 0.5;
-    setTilt({ rx: -ny * 16, ry: nx * 16 });
+    const px = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+    const py = Math.min(1, Math.max(0, (e.clientY - r.top) / r.height));
+    setTilt({ rx: -(py - 0.5) * 18, ry: (px - 0.5) * 18, mx: Math.round(px * 100), my: Math.round(py * 100) });
   };
 
   const baseTransform = `perspective(600px) translateY(${fanOffsetY}px) rotate(${fanAngle}deg) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg)`;
-  const style: CSSProperties = selected ? {} : { transform: baseTransform };
+  const style = {
+    ...(selected ? {} : { transform: baseTransform }),
+    '--mx': `${tilt.mx}%`,
+    '--my': `${tilt.my}%`,
+  } as CSSProperties;
 
   return (
     <div
@@ -63,10 +67,17 @@ export function WordCard({
       style={style}
       onMouseEnter={() => sfx.hover()}
       onMouseMove={onMove}
-      onMouseLeave={() => setTilt({ rx: 0, ry: 0 })}
+      onMouseLeave={() => setTilt({ rx: 0, ry: 0, mx: 50, my: 50 })}
       onClick={onClick}
       title={`${word.eo} (${suit.zh} · ${THEME_ZH[word.theme]})`}
     >
+      {card.edition !== 'base' && (
+        <>
+          <div className="card-fx-layer" aria-hidden />
+          <div className="card-fx-glare" aria-hidden />
+        </>
+      )}
+
       <div className="card-head">
         <span className="card-suit" style={{ color: suit.color }}>
           {suit.symbol} {suit.ending}
@@ -74,7 +85,9 @@ export function WordCard({
         <span className="card-chips-tag">+{cardChips(word)}</span>
       </div>
 
-      {card.edition !== 'base' && <span className="edition-badge">{EDITION_LABEL[card.edition]}</span>}
+      {card.edition !== 'base' && (
+        <span className={`edition-badge ed-${card.edition}`}>{EDITION_LABEL[card.edition]}</span>
+      )}
 
       <div className="card-icon-wrap">
         <PixelIcon name={word.icon} color={suit.color} />

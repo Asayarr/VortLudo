@@ -5,8 +5,10 @@ import { SKIP_TAGS } from '@/data/tags';
 import { scoreHand, type PlayedCard } from '../scoring';
 import { generateQuestion } from '../quiz';
 import { shopPrice } from '../runStore';
+import { buildStructuredDeck } from '../deck';
+import { parseSave } from '../saveSchema';
 import { STRINGS } from '@/i18n/strings';
-import { getWord, VOCAB } from '@/data/vocab';
+import { ALL_THEMES, getWord, VOCAB } from '@/data/vocab';
 
 const play = (id: string): PlayedCard => ({
   card: { uid: `p3_${id}`, wordId: id, edition: 'base' },
@@ -39,8 +41,8 @@ describe('星球牌型升级系统', () => {
     expect(PLANETS).toHaveLength(10);
     const lv1 = getLeveledRank('kontrau', 1);
     const lv3 = getLeveledRank('kontrau', 3);
-    expect(lv3.chips).toBe(lv1.chips + 70);
-    expect(lv3.mult).toBe(lv1.mult + 6);
+    expect(lv3.chips).toBe(lv1.chips + 40);
+    expect(lv3.mult).toBe(lv1.mult + 4);
   });
 
   it('scoreHand 正确采用升级后的牌型基础数值', () => {
@@ -52,8 +54,8 @@ describe('星球牌型升级系统', () => {
       avgResponseMs: 5000,
       handLevels: levels,
     });
-    // lv3 kontrau: (65+70) = 135 chips, (6+6) = 12 mult; + bona(11) + malbona(11) => 157 * 12 = 1884
-    expect([r.chips, r.mult, r.total]).toEqual([157, 12, 1884]);
+    // lv3 kontrau: (35+40) = 75 chips, (3+4) = 7 mult; + bona(11) + malbona(11) => 97 * 7 = 679
+    expect([r.chips, r.mult, r.total]).toEqual([97, 7, 679]);
   });
 });
 
@@ -96,5 +98,25 @@ describe('跳关标签、半价与双语字典一致性', () => {
 
   it('中文与世界语界面字典键完全一致', () => {
     expect(Object.keys(STRINGS.eo).sort()).toEqual(Object.keys(STRINGS.zh).sort());
+  });
+
+  it('词族结构化起手牌库：32 张且至少包含 3 组 3+ 词大词族', () => {
+    let i = 0;
+    const deck = buildStructuredDeck(VOCAB, ALL_THEMES, () => `d_${i++}`, Math.random);
+    expect(deck).toHaveLength(32);
+    expect(new Set(deck.map((c) => c.wordId)).size).toBe(32);
+    const rootCounts = new Map<string, number>();
+    for (const c of deck) {
+      const r = getWord(c.wordId).root;
+      rootCounts.set(r, (rootCounts.get(r) ?? 0) + 1);
+    }
+    const bigGroups = [...rootCounts.values()].filter((n) => n >= 3).length;
+    expect(bigGroups).toBeGreaterThanOrEqual(3);
+  });
+
+  it('朗读语速默认 102 WPM 且安全钳制范围', () => {
+    expect(parseSave(null).settings.speechSpeed).toBe(102);
+    expect(parseSave(JSON.stringify({ settings: { speechSpeed: 999 } })).settings.speechSpeed).toBe(160);
+    expect(parseSave(JSON.stringify({ settings: { speechSpeed: 10 } })).settings.speechSpeed).toBe(70);
   });
 });

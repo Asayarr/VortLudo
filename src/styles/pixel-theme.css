@@ -625,35 +625,166 @@ body,
   transform: translateY(6px) rotate(-4deg);
 }
 
-/* Foil / Holo / Polychrome 闪卡光泽 */
-.word-card.foil::after,
-.word-card.holo::after,
-.word-card.polychrome::after {
-  content: '';
+/* 原版《小丑牌》质感：闪箔 (Foil) / 全息 (Holo) / 多彩 (Polychrome) 动态着色层 */
+.card-fx-layer,
+.card-fx-glare {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  mix-blend-mode: overlay;
-  opacity: 0.58;
+  border-radius: 6px;
 }
 
-.word-card.foil::after {
-  background: linear-gradient(125deg, transparent 20%, rgba(120, 210, 255, 0.85) 48%, transparent 72%);
-  background-size: 220% 220%;
-  animation: sheen 3.2s linear infinite;
+/* 闪箔 Foil：冷银蓝液态金属拉丝 + 鼠标联动镜面扫光 + 冰蓝发光边框 */
+.word-card.foil {
+  background: linear-gradient(145deg, #eaf5ff 0%, #c7def5 48%, #e2f1ff 100%);
+  border-color: #2c78c8;
+  box-shadow: 0 0 14px rgba(72, 168, 255, 0.55), 0 7px 0 rgba(10, 32, 60, 0.65);
 }
 
-.word-card.holo::after {
-  background: linear-gradient(135deg, rgba(255, 80, 120, 0.65), rgba(140, 90, 255, 0.65), rgba(80, 210, 255, 0.65));
-  background-size: 200% 200%;
-  animation: sheen 2.6s ease infinite;
+.word-card.foil .card-fx-layer {
+  background:
+    repeating-linear-gradient(
+      125deg,
+      rgba(255, 255, 255, 0.28) 0px,
+      rgba(255, 255, 255, 0.28) 2px,
+      rgba(56, 146, 238, 0.16) 2px,
+      rgba(56, 146, 238, 0.16) 6px
+    ),
+    linear-gradient(
+      115deg,
+      rgba(68, 165, 255, 0.15) 15%,
+      rgba(255, 255, 255, 0.85) 45%,
+      rgba(95, 195, 255, 0.45) 58%,
+      rgba(68, 165, 255, 0.12) 85%
+    );
+  background-size: 100% 100%, 240% 240%;
+  mix-blend-mode: hard-light;
+  opacity: 0.72;
+  animation: foilSweep 3.2s ease-in-out infinite;
 }
 
-.word-card.polychrome::after {
-  background: linear-gradient(125deg, #ff4e50, #f9d423, #38ef7d, #4facfe, #c471ed, #ff4e50);
+.word-card.foil .card-fx-glare {
+  background: radial-gradient(
+    circle at var(--mx, 50%) var(--my, 50%),
+    rgba(255, 255, 255, 0.92) 0%,
+    rgba(110, 200, 255, 0.45) 28%,
+    transparent 62%
+  );
+  mix-blend-mode: color-dodge;
+  opacity: 0.85;
+}
+
+/* 全息 Holo：紫红/电青对角全息扫描条纹 + 霓虹光晕 */
+.word-card.holo {
+  background: linear-gradient(145deg, #f7ecff 0%, #e4d4ff 52%, #daf4ff 100%);
+  border-color: #9e38e6;
+  box-shadow: 0 0 16px rgba(196, 74, 255, 0.6), 0 7px 0 rgba(48, 14, 72, 0.65);
+}
+
+.word-card.holo .card-fx-layer {
+  background:
+    repeating-linear-gradient(
+      -45deg,
+      rgba(255, 62, 165, 0.34) 0px,
+      rgba(148, 72, 255, 0.34) 4px,
+      rgba(45, 226, 255, 0.34) 8px,
+      transparent 12px
+    ),
+    linear-gradient(
+      135deg,
+      rgba(255, 60, 140, 0.42),
+      rgba(130, 68, 255, 0.42),
+      rgba(45, 220, 255, 0.42),
+      rgba(255, 60, 140, 0.42)
+    );
+  background-size: 180% 180%, 260% 260%;
+  background-position: var(--mx, 50%) var(--my, 50%), 0% 50%;
+  mix-blend-mode: color-burn;
+  opacity: 0.65;
+  animation: sheen 2.6s linear infinite;
+}
+
+.word-card.holo .card-fx-glare {
+  background: radial-gradient(
+    circle at var(--mx, 50%) var(--my, 50%),
+    rgba(255, 195, 255, 0.9) 0%,
+    rgba(92, 232, 255, 0.5) 32%,
+    transparent 65%
+  );
+  mix-blend-mode: screen;
+  opacity: 0.8;
+}
+
+/* 多彩 Polychrome：高饱和彩虹棱镜油膜 + 呼吸七彩外发光 */
+.word-card.polychrome {
+  background: linear-gradient(135deg, #fff5e8 0%, #ffe8f6 50%, #e6fbff 100%);
+  border-color: #ff9f2e;
+  animation: polyBorderGlow 3.2s linear infinite;
+}
+
+.word-card.polychrome .card-fx-layer {
+  background:
+    linear-gradient(
+      125deg,
+      rgba(255, 59, 92, 0.62) 0%,
+      rgba(255, 196, 36, 0.62) 20%,
+      rgba(46, 230, 128, 0.62) 40%,
+      rgba(42, 196, 255, 0.62) 60%,
+      rgba(176, 84, 255, 0.62) 80%,
+      rgba(255, 59, 92, 0.62) 100%
+    );
   background-size: 300% 300%;
-  opacity: 0.45;
-  animation: sheen 2.2s linear infinite;
+  mix-blend-mode: color;
+  opacity: 0.88;
+  animation: sheen 2.4s linear infinite;
+}
+
+.word-card.polychrome .card-fx-glare {
+  background:
+    radial-gradient(
+      circle at var(--mx, 50%) var(--my, 50%),
+      rgba(255, 255, 255, 0.95) 0%,
+      rgba(255, 224, 96, 0.45) 26%,
+      rgba(120, 236, 255, 0.35) 48%,
+      transparent 72%
+    );
+  mix-blend-mode: overlay;
+  opacity: 0.95;
+}
+
+.word-card > *:not(.card-fx-layer):not(.card-fx-glare) {
+  position: relative;
+  z-index: 2;
+}
+
+.edition-badge.ed-foil {
+  background: linear-gradient(90deg, #1665c0, #38a8ff);
+  box-shadow: 0 0 8px rgba(56, 168, 255, 0.7);
+}
+
+.edition-badge.ed-holo {
+  background: linear-gradient(90deg, #a524d6, #31b6e8);
+  box-shadow: 0 0 8px rgba(196, 74, 255, 0.75);
+}
+
+.edition-badge.ed-polychrome {
+  background: linear-gradient(90deg, #ff4558, #f5b935, #34d378, #38a8ff, #b55cff);
+  background-size: 200% 200%;
+  animation: sheen 2s linear infinite;
+  color: #111;
+  box-shadow: 0 0 10px rgba(255, 196, 48, 0.8);
+}
+
+@keyframes foilSweep {
+  0%, 100% { background-position: 0% 0%, 0% 50%; }
+  50% { background-position: 0% 0%, 100% 50%; }
+}
+
+@keyframes polyBorderGlow {
+  0% { border-color: #ff4e6a; box-shadow: 0 0 18px rgba(255, 78, 106, 0.65), 0 7px 0 rgba(0, 0, 0, 0.55); }
+  33% { border-color: #38e882; box-shadow: 0 0 18px rgba(56, 232, 130, 0.65), 0 7px 0 rgba(0, 0, 0, 0.55); }
+  66% { border-color: #4db8ff; box-shadow: 0 0 18px rgba(77, 184, 255, 0.65), 0 7px 0 rgba(0, 0, 0, 0.55); }
+  100% { border-color: #ff4e6a; box-shadow: 0 0 18px rgba(255, 78, 106, 0.65), 0 7px 0 rgba(0, 0, 0, 0.55); }
 }
 
 @keyframes sheen {

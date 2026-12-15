@@ -48,7 +48,7 @@ export const JOKERS: JokerDef[] = [
   },
   {
     id: 'ci', glyph: 'ĉi-', name: 'Ĉio-Stelo', zh: '全能星', rarity: 'rare', price: 8,
-    desc: '打出「四性拼盘」时 倍率 ×3',
+    desc: '打出「四性拼盘」时 倍率 ×2.5',
   },
   {
     id: 'ist', glyph: '-ist-', name: 'Fakulo', zh: '词学专家', rarity: 'uncommon', price: 6,

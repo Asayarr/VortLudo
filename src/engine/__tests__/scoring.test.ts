@@ -43,8 +43,8 @@ describe('计分管线', () => {
   it('mal- 形容词 +3 倍率，反义对决再 ×2', () => {
     const r = score([play('bona'), play('malbona')], ['mal']);
     expect(r.rank?.id).toBe('kontrau');
-    // 反义对决 65×6；筹码 65+11+11=87；倍率 (6+3+3)*2=24
-    expect([r.chips, r.mult, r.total]).toEqual([87, 24, 2088]);
+    // 反义对决 35×3；筹码 35+11+11=57；倍率 (3+3+3)*2=18
+    expect([r.chips, r.mult, r.total]).toEqual([57, 18, 1026]);
   });
 
   it('多彩版 ×1.5 后向下取整', () => {

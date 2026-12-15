@@ -138,9 +138,9 @@ export function scoreHand({
         tone = 'mult';
         text = '背水 +60/+6';
       } else if (j === 'ci' && rank.id === 'plena') {
-        mult = round2(mult * 3);
+        mult = round2(mult * 2.5);
         tone = 'xmult';
-        text = '全能 ×3';
+        text = '全能 ×2.5';
       } else if (j === 'ist') {
         const bonus = Math.floor(masteredCount / 5);
         if (bonus > 0) {

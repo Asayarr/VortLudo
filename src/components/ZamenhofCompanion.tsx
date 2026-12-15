@@ -187,7 +187,7 @@ export function ZamenhofCompanion({ compact = false }: { compact?: boolean }) {
     }
     if (selected.length > 0) {
       const rank = evaluateHand(hand.filter((c) => selected.includes(c.uid)).map((c) => getWord(c.wordId)));
-      if (rank?.id === 'radika4') return { mood: 'happy', line: '天哪！！词根大满贯 Radika Kvaropo，120×10 核弹！' };
+      if (rank?.id === 'radika4') return { mood: 'happy', line: '天哪！！词根大满贯 Radika Kvaropo，100×8 核弹！' };
       if (rank?.id === 'familio') return { mood: 'happy', line: '词族三连 Vortfamilio！构词学得太扎实了！' };
       if (rank?.id === 'kontrau') return { mood: 'happy', line: '反义对决 Kontraŭparo！mal- 的艺术拉满！' };
       if (rank?.id === 'kvaropo' || rank?.id === 'afikso3') {

@@ -8,10 +8,15 @@ const bufferCache = new Map<string, AudioBuffer>();
 let currentSource: AudioBufferSourceNode | null = null;
 let speechVolume = 0.9;
 let speechMuted = false;
+let speechSpeed = 102;
 
-export function setSpeechAudio(volume: number, muted: boolean) {
+export function setSpeechAudio(volume: number, muted: boolean, speed = speechSpeed) {
   speechVolume = volume;
   speechMuted = muted;
+  if (speed !== speechSpeed) {
+    speechSpeed = speed;
+    bufferCache.clear();
+  }
 }
 
 async function loadEngine(): Promise<MeSpeakMod | null> {
@@ -56,9 +61,10 @@ export async function speakEsperanto(text: string): Promise<boolean> {
       const raw = ms.speak(clean, {
         rawdata: 'arraybuffer',
         voice: 'eo',
-        speed: 148,
+        speed: speechSpeed,
+        wordgap: 4,
         pitch: 48,
-        amplitude: 135,
+        amplitude: 138,
         variant: 'm3',
       });
       if (!(raw instanceof ArrayBuffer) || raw.byteLength < 44) return false;

@@ -15,6 +15,7 @@ export function defaultSave(): SaveData {
       bgmMuted: false,
       lang: 'zh',
       autoSpeak: true,
+      speechSpeed: 102,
     },
     stats: { runs: 0, bestAnte: 0, bestHand: 0, answered: 0, correct: 0 },
     seenJokers: [],
@@ -84,6 +85,7 @@ export function parseSave(raw: string | null | undefined): SaveData {
       bgmMuted: bool(s.bgmMuted, def.settings.bgmMuted),
       lang: (s.lang === 'eo' ? 'eo' : 'zh') as Lang,
       autoSpeak: bool(s.autoSpeak, def.settings.autoSpeak),
+      speechSpeed: Math.min(160, Math.max(70, Math.round(num(s.speechSpeed, def.settings.speechSpeed)))),
     },
     stats: {
       runs: num(st.runs, 0),

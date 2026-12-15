@@ -30,7 +30,7 @@ describe('Phase 2 新增词缀小丑', () => {
     expect([r.chips, r.mult, r.total]).toEqual([81, 7, 567]);
   });
 
-  it('ĉi- 四性拼盘 ×3 倍率', () => {
+  it('ĉi- 四性拼盘 ×2.5 倍率', () => {
     const r = scoreHand({
       played: [play('domo'), play('nova'), play('lerni'), play('ofte')],
       jokers: ['ci'],
@@ -38,7 +38,7 @@ describe('Phase 2 新增词缀小丑', () => {
       avgResponseMs: 5000,
     });
     expect(r.rank?.id).toBe('plena');
-    expect(r.mult).toBe(6);
+    expect(r.mult).toBe(10);
   });
 
   it('-eg- 全息/多彩词卡额外 ×1.5 倍率', () => {

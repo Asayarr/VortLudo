@@ -179,6 +179,7 @@ export interface Settings {
   bgmMuted: boolean;
   lang: Lang;
   autoSpeak: boolean;
+  speechSpeed: number;
 }
 
 export interface SaveStats {
