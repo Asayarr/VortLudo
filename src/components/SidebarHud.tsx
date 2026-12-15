@@ -2,6 +2,7 @@ import { useGameStore } from '@/engine/runStore';
 import { BOSSES, MAX_ANTE } from '@/engine/blinds';
 import { evaluateHand } from '@/engine/evaluateHand';
 import { getWord } from '@/data/vocab';
+import { ZamenhofCompanion } from './ZamenhofCompanion';
 
 export function SidebarHud() {
   const ante = useGameStore((s) => s.ante);
@@ -43,6 +44,8 @@ export function SidebarHud() {
 
   return (
     <aside className="px-panel sidebar">
+      <ZamenhofCompanion compact />
+
       <div className={`blind-banner ${blind.kind === 'boss' ? 'boss' : ''}`}>
         <div className="blind-tag">
           ANTE {ante > MAX_ANTE ? `${ante} (无尽)` : `${ante}/${MAX_ANTE}`} · ROUND {blindIndex + 1}/3

@@ -3,6 +3,7 @@ import { scoreHand, type PlayedCard } from '../scoring';
 import { parseCustomVocabJson } from '../customVocab';
 import { getBlind } from '../blinds';
 import { getWord } from '@/data/vocab';
+import { buildZamenhofGrid, type ZamenhofMood } from '@/components/ZamenhofCompanion';
 import type { CardEdition } from '@/types/game';
 
 let n = 0;
@@ -93,5 +94,20 @@ describe('Ante 8 与无尽模式', () => {
     expect(getBlind(9, 0).target).toBeGreaterThan(getBlind(8, 0).target);
     expect(getBlind(6, 2).boss).toBe('muro');
     expect(getBlind(6, 2).target).toBe(getBlind(6, 0).target * 3);
+  });
+});
+
+describe('Q版像素柴门霍夫肖像帧', () => {
+  it('所有表情与眨眼/说话帧严格为 24x24 像素', () => {
+    const moods: ZamenhofMood[] = ['idle', 'happy', 'thinking', 'oops'];
+    for (const m of moods) {
+      for (const blink of [false, true]) {
+        for (const talk of [false, true]) {
+          const grid = buildZamenhofGrid(m, blink, talk);
+          expect(grid.length, `${m}-${blink}-${talk}`).toBe(24);
+          for (const row of grid) expect(row.length).toBe(24);
+        }
+      }
+    }
   });
 });

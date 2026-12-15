@@ -1,6 +1,7 @@
 import { useGameStore } from '@/engine/runStore';
 import { ALL_THEMES, THEME_ZH } from '@/data/vocab';
 import { WordCard } from './WordCard';
+import { ZamenhofCompanion } from './ZamenhofCompanion';
 
 const SHOWCASE = [
   { uid: 'demo1', wordId: 'stelo', edition: 'polychrome' as const },
@@ -18,6 +19,7 @@ export function TitleScreen() {
 
   return (
     <main className="title-screen">
+      <ZamenhofCompanion />
       <div>
         <h1 className="title-logo">VORTLUDO</h1>
         <div className="title-sub">ESPERANTA KARTO-LUDO · 世界语小丑牌</div>
