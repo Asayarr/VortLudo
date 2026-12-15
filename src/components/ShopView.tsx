@@ -23,7 +23,7 @@ export function ShopView() {
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
           <button className="px-btn gold sm" disabled={money < shop.rerollCost} onClick={rerollShop}>
-            刷新商店 (${shop.rerollCost})
+            刷新商店 (<span className="num">${shop.rerollCost}</span>)
           </button>
           <button className="px-btn green" onClick={nextBlind}>
             进入下一盲注 ▶
@@ -52,7 +52,7 @@ export function ShopView() {
                     disabled={offer.sold || money < def.price}
                     onClick={() => buyJoker(idx)}
                   >
-                    {offer.sold ? '已售出' : `购买 $${def.price}`}
+                    {offer.sold ? '已售出' : <>购买 <span className="num">${def.price}</span></>}
                   </button>
                 </div>
               );
@@ -80,7 +80,7 @@ export function ShopView() {
                       disabled={offer.sold || money < def.price}
                       onClick={() => buyConsumable(idx)}
                     >
-                      {offer.sold ? '已购入' : `购买 $${def.price}`}
+                      {offer.sold ? '已购入' : <>购买 <span className="num">${def.price}</span></>}
                     </button>
                   </div>
                 );

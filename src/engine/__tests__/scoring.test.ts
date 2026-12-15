@@ -27,9 +27,9 @@ describe('计分管线', () => {
 
   it('+倍率 与 ×倍率 严格按槽位从左到右结算', () => {
     const hand = () => [play('domo'), play('bona'), play('granda')];
-    // 同性双连 20×2，筹码 20+11+11+15 = 57
-    expect(score(hand(), ['ul', 'ge']).total).toBe(57 * 15); // (2+8)×1.5
-    expect(score(hand(), ['ge', 'ul']).total).toBe(57 * 11); // 2×1.5+8
+    // 同性双连 15×2，筹码 15+11+11+15 = 52
+    expect(score(hand(), ['ul', 'ge']).total).toBe(52 * 15); // (2+8)×1.5
+    expect(score(hand(), ['ge', 'ul']).total).toBe(52 * 11); // 2×1.5+8
   });
 
   it('re- 让第一张计分牌重触发', () => {
@@ -40,10 +40,11 @@ describe('计分管线', () => {
 
   it('KS 志愿者重触发社交主题词', () => expect(score([play('amiko')], ['ks-volontulo']).total).toBe(36));
 
-  it('mal- 形容词 +3 倍率，反义对再 ×2', () => {
+  it('mal- 形容词 +3 倍率，反义对决再 ×2', () => {
     const r = score([play('bona'), play('malbona')], ['mal']);
-    expect(r.rank?.id).toBe('vortparo');
-    expect([r.chips, r.mult, r.total]).toEqual([47, 16, 752]);
+    expect(r.rank?.id).toBe('kontrau');
+    // 反义对决 65×6；筹码 65+11+11=87；倍率 (6+3+3)*2=24
+    expect([r.chips, r.mult, r.total]).toEqual([87, 24, 2088]);
   });
 
   it('多彩版 ×1.5 后向下取整', () => {

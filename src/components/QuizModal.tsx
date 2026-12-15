@@ -100,7 +100,7 @@ export function QuizModal() {
             }
             return (
               <button key={idx} className={cls} disabled={!!quiz.feedback} onClick={() => answerQuiz(idx)}>
-                <span style={{ color: '#f5b935', fontSize: 13 }}>[{idx + 1}]</span>
+                <span className="num" style={{ color: '#f5b935', fontSize: 13 }}>[{idx + 1}]</span>
                 <span>{opt}</span>
               </button>
             );

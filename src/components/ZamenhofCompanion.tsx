@@ -184,9 +184,13 @@ export function ZamenhofCompanion({ compact = false }: { compact?: boolean }) {
     }
     if (selected.length > 0) {
       const rank = evaluateHand(hand.filter((c) => selected.includes(c.uid)).map((c) => getWord(c.wordId)));
-      if (rank?.id === 'plena') return { mood: 'happy', line: '哦豁！四性全明星 Plena Frazo，快出牌！' };
-      if (rank?.id === 'familio') return { mood: 'happy', line: '词族风暴 Vortfamilio！构词学得太扎实了！' };
-      if (rank) return { mood: 'thinking', line: `已凑出「${rank.zh}」(${rank.chips}×${rank.mult})，还能再加牌吗？` };
+      if (rank?.id === 'radika4') return { mood: 'happy', line: '天哪！！词根大满贯 Radika Kvaropo，120×10 核弹！' };
+      if (rank?.id === 'familio') return { mood: 'happy', line: '词族三连 Vortfamilio！构词学得太扎实了！' };
+      if (rank?.id === 'kontrau') return { mood: 'happy', line: '反义对决 Kontraŭparo！mal- 的艺术拉满！' };
+      if (rank?.id === 'kvaropo' || rank?.id === 'afikso3') {
+        return { mood: 'happy', line: `漂亮！「${rank.zh}」(${rank.chips}×${rank.mult})，高倍率到手！` };
+      }
+      if (rank) return { mood: 'thinking', line: `当前「${rank.zh}」(${rank.chips}×${rank.mult})，还能凑同根或反义吗？` };
     }
     if (blind.kind === 'boss') {
       return { mood: 'thinking', line: `小心 Boss「${blind.zh}」的特殊规则！` };

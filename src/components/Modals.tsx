@@ -7,25 +7,37 @@ import { WordCard } from './WordCard';
 import { sfx } from '@/audio/sfx';
 
 const RANK_DEMOS: Record<HandRankId, { wordIds: string[]; tip: string }> = {
-  plena: {
-    wordIds: ['domo', 'bona', 'lerni', 'bone'],
-    tip: '同时打出 名词(-o) + 形容词(-a) + 动词(-i) + 副词(-e) 四种不同词性！',
+  radika4: {
+    wordIds: ['ĝojo', 'ĝoji', 'ĝoja', 'ĝoje'],
+    tip: '终极构筑神牌！4 张完全相同词根的词卡（示例：ĝoj- 的名/动/形/副全家桶）！',
   },
   familio: {
     wordIds: ['lerni', 'lernejo', 'lernanto'],
-    tip: '打出 3 张及以上共享同一词根（如 lern-）或同一词缀（如 mal-）的词卡！',
+    tip: '打出 3 张共享同一词根的词卡（如 lern-：学习 / 学校 / 学生）！',
+  },
+  kontrau: {
+    wordIds: ['bona', 'malbona'],
+    tip: '世界语灵魂牌型！同时打出同词根的正反义词（X 与 mal-X），搭配 mal- 小丑还能再 ×2！',
   },
   kvaropo: {
     wordIds: ['domo', 'libro', 'akvo', 'tago'],
-    tip: '打出 4 张同一词性花色的词卡（例如 4 张黑桃 -o 名词）。',
+    tip: '纯色同花！打出 4 张同一词性花色的词卡（例如 4 张黑桃 -o 名词）。',
+  },
+  afikso3: {
+    wordIds: ['malbona', 'malgranda', 'malnova'],
+    tip: '构词连击！打出 3 张及以上共享同一词缀（如 3 张 mal- 或 3 张 -ej-）的词卡。',
+  },
+  vortparo: {
+    wordIds: ['domo', 'dometo'],
+    tip: '打出 2 张同一词根的派生词卡（如 dom-：房子 + 小屋）。',
   },
   triopo: {
     wordIds: ['bona', 'granda', 'nova'],
     tip: '打出 3 张同一词性花色的词卡（例如 3 张红桃 -a 形容词）。',
   },
-  vortparo: {
-    wordIds: ['bona', 'malbona'],
-    tip: '打出 2 张同一词根的词卡（同时出反义对还能触发 mal- 小丑 ×2 倍率！）。',
+  plena: {
+    wordIds: ['domo', 'nova', 'lerni', 'ofte'],
+    tip: '稳健过渡牌型：凑齐 -o -a -i -e 四种词性；抽到 ĉi- 全能星小丑可 ×3 变身主力！',
   },
   paro: {
     wordIds: ['amiko', 'lingvo'],
@@ -33,14 +45,14 @@ const RANK_DEMOS: Record<HandRankId, { wordIds: string[]; tip: string }> = {
   },
   unuopa: {
     wordIds: ['stelo'],
-    tip: '任意单张词卡出牌；搭配 -et- 小丑也能打出可观高分！',
+    tip: '任意单张词卡出牌；搭配 -et- 微雕小丑也能打出可观高分！',
   },
 };
 
 export function HelpModal() {
   const modal = useGameStore((s) => s.modal);
   const setModal = useGameStore((s) => s.setModal);
-  const [activeRank, setActiveRank] = useState<HandRankId>('plena');
+  const [activeRank, setActiveRank] = useState<HandRankId>('radika4');
   const [animStep, setAnimStep] = useState(0);
   const [replayKey, setReplayKey] = useState(0);
 
@@ -104,8 +116,8 @@ export function HelpModal() {
         </div>
 
         <div className="help-layout">
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            {RANK_ORDER.map((id) => {
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 5, maxHeight: 370, overflowY: 'auto', paddingRight: 4 }}>
+            {RANK_ORDER.map((id, idx) => {
               const r = HAND_RANKS[id];
               return (
                 <button
@@ -114,10 +126,15 @@ export function HelpModal() {
                   onClick={() => selectRank(id)}
                 >
                   <div>
-                    <div style={{ fontWeight: 700, fontSize: 14 }}>{r.zh}</div>
-                    <div style={{ fontSize: 11, color: '#9eb0c0' }}>{r.name}</div>
+                    <div style={{ fontWeight: 700, fontSize: 13 }}>
+                      <span className="num" style={{ color: '#9eb0c0', marginRight: 5 }}>
+                        {idx + 1}.
+                      </span>
+                      {r.zh}
+                    </div>
+                    <div style={{ fontSize: 10, color: '#9eb0c0' }}>{r.name}</div>
                   </div>
-                  <div style={{ fontSize: 14 }}>
+                  <div className="num" style={{ fontSize: 14, flexShrink: 0 }}>
                     <span style={{ color: '#54a8ff', fontWeight: 700 }}>{r.chips}</span>
                     <span style={{ color: '#ff6b68', margin: '0 4px' }}>×</span>
                     <span style={{ color: '#ff6b68', fontWeight: 700 }}>{r.mult}</span>
@@ -143,7 +160,7 @@ export function HelpModal() {
                   style={{ animationDelay: `${idx * 90}ms` }}
                 >
                   <WordCard
-                    card={{ uid: `demo-${wid}`, wordId: wid, edition: idx === 0 && activeRank === 'plena' ? 'polychrome' : 'base' }}
+                    card={{ uid: `demo-${wid}`, wordId: wid, edition: idx === 0 && activeRank === 'radika4' ? 'polychrome' : 'base' }}
                     revealZh
                     activeScore={animStep === idx + 1}
                   />
@@ -271,11 +288,11 @@ export function RoundOverlays() {
           <div style={{ fontSize: 28, fontWeight: 700, color: '#38c26d' }}>BLINDO VENKITA!</div>
           <div style={{ fontSize: 14, color: '#b4bec7', marginBottom: 14 }}>{summary.blind.zh} 已攻克！</div>
           <div style={{ background: '#10161c', padding: 12, borderRadius: 6, textAlign: 'left', lineHeight: 2 }}>
-            <div>盲注基础赏金：+${summary.blindReward}</div>
-            <div>剩余出牌奖励：+${summary.handsBonus}</div>
-            <div>金币利息（每 $5 得 $1）：+${summary.interest}</div>
+            <div>盲注基础赏金：<span className="num" style={{ color: '#f5b935' }}>+${summary.blindReward}</span></div>
+            <div>剩余出牌奖励：<span className="num" style={{ color: '#f5b935' }}>+${summary.handsBonus}</span></div>
+            <div>金币利息（每 <span className="num">$5</span> 得 <span className="num">$1</span>）：<span className="num" style={{ color: '#f5b935' }}>+${summary.interest}</span></div>
             <div style={{ borderTop: '1px dashed #455868', marginTop: 6, paddingTop: 6, color: '#f5b935', fontWeight: 700 }}>
-              本轮共获得：+${summary.totalEarned}
+              本轮共获得：<span className="num">+${summary.totalEarned}</span>
             </div>
           </div>
           <button className="px-btn gold" style={{ marginTop: 16, width: '100%' }} onClick={openShop}>

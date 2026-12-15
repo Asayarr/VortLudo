@@ -1,5 +1,5 @@
 import type { CardInstance, JokerId, ScoreResult, ScoreStep, ScoreTone, WordEntry } from '@/types/game';
-import { evaluateHand } from './evaluateHand';
+import { evaluateHand, hasAntonymPair } from './evaluateHand';
 
 export interface PlayedCard {
   card: CardInstance;
@@ -29,14 +29,6 @@ export function cardChips(word: WordEntry): number {
 }
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
-
-export function hasAntonymPair(words: WordEntry[]): boolean {
-  for (const a of words) {
-    if (a.parts[0] !== 'mal') continue;
-    if (words.some((b) => b !== a && b.root === a.root && b.parts[0] !== 'mal')) return true;
-  }
-  return false;
-}
 
 export function scoreHand({
   played,
@@ -141,9 +133,9 @@ export function scoreHand({
         tone = 'mult';
         text = '背水 +60/+6';
       } else if (j === 'ci' && rank.id === 'plena') {
-        mult = round2(mult * 2.5);
+        mult = round2(mult * 3);
         tone = 'xmult';
-        text = '全能 ×2.5';
+        text = '全能 ×3';
       } else if (j === 'ist') {
         const bonus = Math.floor(masteredCount / 5);
         if (bonus > 0) {

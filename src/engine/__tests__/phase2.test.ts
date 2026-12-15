@@ -30,15 +30,15 @@ describe('Phase 2 新增词缀小丑', () => {
     expect([r.chips, r.mult, r.total]).toEqual([81, 7, 567]);
   });
 
-  it('ĉi- 四性全明星 ×2.5 倍率', () => {
+  it('ĉi- 四性拼盘 ×3 倍率', () => {
     const r = scoreHand({
-      played: [play('domo'), play('bona'), play('lerni'), play('bone')],
+      played: [play('domo'), play('nova'), play('lerni'), play('ofte')],
       jokers: ['ci'],
       handsPlayedThisBlind: 1,
       avgResponseMs: 5000,
     });
     expect(r.rank?.id).toBe('plena');
-    expect(r.mult).toBe(15);
+    expect(r.mult).toBe(6);
   });
 
   it('-eg- 全息/多彩词卡额外 ×1.5 倍率', () => {
@@ -61,8 +61,8 @@ describe('Phase 2 新增词缀小丑', () => {
       discardsUsedThisBlind: 2, // +40 chips
       packsBought: 3, // +6 mult
     });
-    // paro 20×2, domo+11, libro+13, il+40 => 84 chips; mult = (2 + 3 + 6) * 1.5 = 16.5
-    expect(r.chips).toBe(84);
+    // paro 15×2, domo+11, libro+13, il+40 => 79 chips; mult = (2 + 3 + 6) * 1.5 = 16.5
+    expect(r.chips).toBe(79);
     expect(r.mult).toBe(16.5);
   });
 });

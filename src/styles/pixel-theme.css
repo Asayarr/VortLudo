@@ -4,6 +4,7 @@
 
 :root {
   --font-px: 'Pixelify Sans', 'Microsoft YaHei UI', 'PingFang SC', monospace;
+  --font-num: 'Cascadia Mono', 'Consolas', 'Segoe UI', monospace;
   --bg-dark: #151a1f;
   --panel: #1c242b;
   --panel-deep: #11161b;
@@ -229,11 +230,20 @@ body,
   background: #2b1019;
 }
 
+.num {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.2px;
+}
+
 .blind-tag {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
   font-size: 11px;
+  font-weight: 700;
   color: var(--gold);
   text-transform: uppercase;
-  letter-spacing: 1px;
+  letter-spacing: 0.8px;
 }
 
 .blind-title {
@@ -265,12 +275,16 @@ body,
 }
 
 .target-num {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
   font-size: 20px;
   font-weight: 700;
   color: var(--gold);
 }
 
 .score-num {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
   font-size: 22px;
   font-weight: 700;
   color: #fff;
@@ -326,10 +340,12 @@ body,
   flex: 1;
   padding: 7px 6px;
   border-radius: 6px;
-  font-size: 22px;
-  font-weight: 700;
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+  font-size: 21px;
+  font-weight: 800;
   color: #fff;
-  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.5);
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.55);
   transition: transform 0.12s ease;
 }
 
@@ -379,8 +395,10 @@ body,
 }
 
 .stat-val {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
   font-size: 20px;
-  font-weight: 700;
+  font-weight: 800;
 }
 
 .stat-val.blue { color: #54a8ff; }
@@ -490,7 +508,10 @@ body,
   color: var(--cream);
   border: 1px solid #526475;
   border-radius: 3px;
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
   font-size: 10px;
+  font-weight: 700;
   padding: 1px 4px;
   cursor: pointer;
 }
@@ -510,8 +531,10 @@ body,
 }
 
 .floating-banner {
-  font-size: 24px;
-  font-weight: 700;
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+  font-size: 22px;
+  font-weight: 800;
   padding: 6px 18px;
   border-radius: 8px;
   background: rgba(14, 19, 24, 0.88);
@@ -666,11 +689,14 @@ body,
 }
 
 .card-chips-tag {
-  background: rgba(29, 134, 255, 0.14);
-  color: #135bb5;
-  padding: 1px 4px;
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+  background: rgba(29, 134, 255, 0.16);
+  color: #104ea0;
+  padding: 1px 5px;
   border-radius: 4px;
-  font-size: 10px;
+  font-size: 11px;
+  font-weight: 800;
 }
 
 .card-icon-wrap {
@@ -713,9 +739,11 @@ body,
   position: absolute;
   top: 26px;
   right: 5px;
-  font-size: 9px;
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+  font-size: 10px;
   font-weight: 700;
-  padding: 1px 4px;
+  padding: 1px 5px;
   border-radius: 3px;
   color: #fff;
   background: #1b222a;
@@ -725,8 +753,11 @@ body,
   position: absolute;
   bottom: 3px;
   left: 5px;
-  font-size: 9px;
-  color: #8b95a0;
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+  font-size: 10px;
+  font-weight: 700;
+  color: #7c8793;
 }
 
 /* 弹窗遮罩 */

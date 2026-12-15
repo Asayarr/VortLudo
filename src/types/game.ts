@@ -35,7 +35,17 @@ export interface CardInstance {
   edition: CardEdition;
 }
 
-export type HandRankId = 'plena' | 'familio' | 'kvaropo' | 'triopo' | 'vortparo' | 'paro' | 'unuopa';
+export type HandRankId =
+  | 'radika4'
+  | 'familio'
+  | 'kontrau'
+  | 'kvaropo'
+  | 'afikso3'
+  | 'vortparo'
+  | 'triopo'
+  | 'plena'
+  | 'paro'
+  | 'unuopa';
 
 export interface HandRank {
   id: HandRankId;
