@@ -6,7 +6,7 @@ export function defaultSave(): SaveData {
   return {
     version: 1,
     srs: {},
-    settings: { crt: true, lowPower: false, volume: 0.85, muted: false, bgmVolume: 0.55, bgmMuted: false },
+    settings: { crt: true, lowPower: false, volume: 0.9, muted: false, bgmVolume: 0.75, bgmMuted: false },
     stats: { runs: 0, bestAnte: 0, bestHand: 0, answered: 0, correct: 0 },
     seenJokers: [],
     customWords: [],

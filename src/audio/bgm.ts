@@ -18,7 +18,7 @@ const MOODS: Record<BgmMood, MoodSpec> = {
   // 翡翠牌桌：催眠温暖的 D Dorian 爵士九和弦进行
   lounge: {
     stepMs: 165,
-    cutoff: 1550,
+    cutoff: 1950,
     chords: [
       [50, 53, 57, 60, 64], // Dm9
       [43, 53, 59, 64],     // G13
@@ -36,7 +36,7 @@ const MOODS: Record<BgmMood, MoodSpec> = {
   // 词缀商店：轻快俏皮的暖金色合成爵士
   shop: {
     stepMs: 148,
-    cutoff: 2200,
+    cutoff: 2650,
     chords: [
       [53, 57, 60, 64, 67], // Fmaj9
       [55, 59, 62, 64],     // G6
@@ -54,7 +54,7 @@ const MOODS: Record<BgmMood, MoodSpec> = {
   // Boss 盲注：低沉紧绷的暗绯紫脉冲和声
   boss: {
     stepMs: 138,
-    cutoff: 1050,
+    cutoff: 1350,
     chords: [
       [48, 51, 55, 58, 62], // Cm9
       [44, 48, 51, 55],     // Abmaj7
@@ -76,7 +76,7 @@ let bgmFilter: BiquadFilterNode | null = null;
 let timer: ReturnType<typeof setTimeout> | null = null;
 let step = 0;
 let mood: BgmMood = 'lounge';
-let bgmVolume = 0.55;
+let bgmVolume = 0.75;
 let bgmMuted = false;
 let masterMuted = false;
 let windowHidden = false;
@@ -101,7 +101,7 @@ function ensureBus() {
 }
 
 function effectiveGain(): number {
-  return bgmMuted || masterMuted || windowHidden ? 0 : bgmVolume * 0.42;
+  return bgmMuted || masterMuted || windowHidden ? 0 : bgmVolume * 1.15;
 }
 
 function syncBus() {
@@ -168,7 +168,7 @@ function playHat(ctx: AudioContext, dst: AudioNode, accent: boolean) {
   hp.type = 'highpass';
   hp.frequency.value = 5200;
   const g = ctx.createGain();
-  g.gain.value = accent ? 0.07 : 0.035;
+  g.gain.value = accent ? 0.14 : 0.075;
   src.connect(hp);
   hp.connect(g);
   g.connect(dst);
@@ -188,14 +188,14 @@ function tick() {
       if (beatStep === 0 || beatStep === 10) {
         const chord = spec.chords[bar];
         const dur = beatStep === 0 ? 1.55 : 0.9;
-        const amp = beatStep === 0 ? 0.14 : 0.095;
+        const amp = beatStep === 0 ? 0.24 : 0.17;
         chord.forEach((m) => playRhodes(ctx, input, m, dur, amp));
       }
 
       // 每 4 步走一个贝斯音
       if (beatStep % 4 === 0) {
         const bNote = spec.bass[bar][Math.floor(beatStep / 4)];
-        playBass(ctx, input, bNote, 0.58, mood === 'boss' ? 0.28 : 0.22);
+        playBass(ctx, input, bNote, 0.58, mood === 'boss' ? 0.45 : 0.36);
       }
 
       // 轻柔沙锤/擦片律动
@@ -206,7 +206,7 @@ function tick() {
       // 稀疏漂浮的爵士电钢点缀旋律
       if (beatStep === 3 || beatStep === 7 || beatStep === 12 || (mood === 'shop' && beatStep === 14)) {
         const note = spec.arp[(step + bar) % spec.arp.length];
-        playRhodes(ctx, input, note, 0.55, mood === 'shop' ? 0.11 : 0.08);
+        playRhodes(ctx, input, note, 0.55, mood === 'shop' ? 0.21 : 0.16);
       }
     }
   }

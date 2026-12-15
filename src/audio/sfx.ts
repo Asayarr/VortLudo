@@ -2,7 +2,7 @@
 let ctx: AudioContext | null = null;
 let sfxBus: GainNode | null = null;
 let compressor: DynamicsCompressorNode | null = null;
-let volume = 0.85;
+let volume = 0.9;
 let muted = false;
 
 export function getAudioContext(): { ctx: AudioContext; destination: AudioNode } | null {
@@ -10,17 +10,17 @@ export function getAudioContext(): { ctx: AudioContext; destination: AudioNode }
     if (!ctx) {
       ctx = new AudioContext();
       compressor = ctx.createDynamicsCompressor();
-      compressor.threshold.value = -14;
-      compressor.knee.value = 18;
-      compressor.ratio.value = 6;
-      compressor.attack.value = 0.005;
-      compressor.release.value = 0.15;
+      compressor.threshold.value = -8;
+      compressor.knee.value = 14;
+      compressor.ratio.value = 8;
+      compressor.attack.value = 0.003;
+      compressor.release.value = 0.12;
       compressor.connect(ctx.destination);
 
       sfxBus = ctx.createGain();
       sfxBus.connect(compressor);
     }
-    sfxBus!.gain.value = muted ? 0 : volume * 1.15;
+    sfxBus!.gain.value = muted ? 0 : volume * 2.2;
     if (ctx.state === 'suspended') void ctx.resume();
     return { ctx, destination: compressor! };
   } catch {
@@ -31,7 +31,7 @@ export function getAudioContext(): { ctx: AudioContext; destination: AudioNode }
 export function setAudio(v: number, m: boolean) {
   volume = v;
   muted = m;
-  if (sfxBus) sfxBus.gain.value = muted ? 0 : volume * 1.15;
+  if (sfxBus) sfxBus.gain.value = muted ? 0 : volume * 2.2;
 }
 
 function tone(freq: number, dur: number, type: OscillatorType = 'square', gain = 0.34, when = 0, slideTo?: number) {
@@ -77,37 +77,37 @@ function noise(dur: number, gain = 0.32, when = 0, freq = 1800) {
 const semis = (base: number, n: number) => base * Math.pow(2, n / 12);
 
 export const sfx = {
-  hover: () => tone(1480, 0.025, 'triangle', 0.08),
-  click: () => tone(880, 0.045, 'square', 0.2),
-  select: () => tone(620, 0.075, 'square', 0.24, 0, 930),
-  deselect: () => tone(560, 0.065, 'square', 0.2, 0, 380),
-  discard: () => noise(0.2, 0.42, 0, 2400),
-  deal: () => noise(0.07, 0.28, 0, 3400),
+  hover: () => tone(1480, 0.025, 'triangle', 0.16),
+  click: () => tone(880, 0.045, 'square', 0.36),
+  select: () => tone(620, 0.075, 'square', 0.42, 0, 930),
+  deselect: () => tone(560, 0.065, 'square', 0.36, 0, 380),
+  discard: () => noise(0.2, 0.65, 0, 2400),
+  deal: () => noise(0.07, 0.48, 0, 3400),
   /** 连击筹码：每一步升一个半音 */
   chip: (i: number) => {
     const f = semis(392, Math.min(i, 24));
-    tone(f, 0.09, 'square', 0.25);
-    tone(f * 2, 0.06, 'triangle', 0.14, 0.01);
+    tone(f, 0.095, 'square', 0.44);
+    tone(f * 2, 0.065, 'triangle', 0.25, 0.01);
   },
-  mult: () => tone(220, 0.17, 'sawtooth', 0.28, 0, 440),
+  mult: () => tone(220, 0.17, 'sawtooth', 0.48, 0, 440),
   xmult: () => {
-    tone(330, 0.09, 'sawtooth', 0.28);
-    tone(660, 0.2, 'sawtooth', 0.3, 0.07, 990);
+    tone(330, 0.09, 'sawtooth', 0.48);
+    tone(660, 0.2, 'sawtooth', 0.52, 0.07, 990);
   },
-  fizzle: () => tone(200, 0.2, 'triangle', 0.26, 0, 110),
+  fizzle: () => tone(200, 0.2, 'triangle', 0.45, 0, 110),
   right: () => {
-    tone(880, 0.08, 'square', 0.24);
-    tone(1320, 0.14, 'square', 0.26, 0.06);
+    tone(880, 0.08, 'square', 0.42);
+    tone(1320, 0.15, 'square', 0.46, 0.06);
   },
-  wrong: () => tone(165, 0.32, 'sawtooth', 0.3, 0, 85),
+  wrong: () => tone(165, 0.32, 'sawtooth', 0.5, 0, 85),
   coin: () => {
-    tone(1250, 0.06, 'square', 0.22);
-    tone(1870, 0.14, 'square', 0.24, 0.05);
+    tone(1250, 0.06, 'square', 0.4);
+    tone(1870, 0.15, 'square', 0.44, 0.05);
   },
   total: () => {
-    noise(0.32, 0.32, 0, 900);
-    tone(110, 0.42, 'sawtooth', 0.32, 0, 55);
+    noise(0.32, 0.55, 0, 900);
+    tone(110, 0.42, 'sawtooth', 0.54, 0, 55);
   },
-  clear: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.18, 'square', 0.24, i * 0.09)),
-  lose: () => [392, 330, 262, 196].forEach((f, i) => tone(f, 0.24, 'triangle', 0.28, i * 0.14)),
+  clear: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.19, 'square', 0.42, i * 0.09)),
+  lose: () => [392, 330, 262, 196].forEach((f, i) => tone(f, 0.25, 'triangle', 0.48, i * 0.14)),
 };

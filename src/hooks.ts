@@ -18,12 +18,11 @@ export function useGameEffects() {
   const phase = useGameStore((s) => s.phase);
   const blindKind = useGameStore((s) => s.blind.kind);
 
+  // 应用启动即自动播放 BGM，并在任意首次交互时兜底唤醒 AudioContext
   useEffect(() => {
-    void init();
-  }, [init]);
-
-  // 首次交互解锁 Web Audio 并启动 Lo-fi 牌桌 BGM
-  useEffect(() => {
+    void init().then(() => {
+      bgm.start();
+    });
     const unlock = () => {
       bgm.start();
     };
@@ -33,7 +32,7 @@ export function useGameEffects() {
       window.removeEventListener('pointerdown', unlock);
       window.removeEventListener('keydown', unlock);
     };
-  }, []);
+  }, [init]);
 
   // 随牌局阶段自动切换 BGM 氛围
   useEffect(() => {
