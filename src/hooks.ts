@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { useGameStore, type Phase } from './engine/runStore';
 import { desktop } from './platform/desktop';
 import type { Palette } from './components/Backdrop';
+import { bgm, type BgmMood } from './audio/bgm';
 
 export function BackdropPalette(phase: Phase, blindKind: 'small' | 'big' | 'boss'): Palette {
   if (phase === 'title') return 'title';
@@ -14,15 +15,37 @@ export function useGameEffects() {
   const init = useGameStore((s) => s.init);
   const showToast = useGameStore((s) => s.showToast);
   const setAlwaysOnTop = useGameStore((s) => s.setAlwaysOnTop);
+  const phase = useGameStore((s) => s.phase);
+  const blindKind = useGameStore((s) => s.blind.kind);
 
   useEffect(() => {
     void init();
   }, [init]);
 
-  // 托盘事件与老板键失败提示
+  // 首次交互解锁 Web Audio 并启动 Lo-fi 牌桌 BGM
+  useEffect(() => {
+    const unlock = () => {
+      bgm.start();
+    };
+    window.addEventListener('pointerdown', unlock, { once: true });
+    window.addEventListener('keydown', unlock, { once: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+    };
+  }, []);
+
+  // 随牌局阶段自动切换 BGM 氛围
+  useEffect(() => {
+    const mood: BgmMood = phase === 'shop' ? 'shop' : phase !== 'title' && blindKind === 'boss' ? 'boss' : 'lounge';
+    bgm.setMood(mood);
+  }, [phase, blindKind]);
+
+  // 托盘事件、老板键隐藏静音与老板键失败提示
   useEffect(() => {
     let un1 = () => {};
     let un2 = () => {};
+    let un3 = () => {};
     void desktop
       .onTrayToggleTop(async () => {
         const next = !useGameStore.getState().alwaysOnTop;
@@ -40,9 +63,20 @@ export function useGameEffects() {
       .then((fn) => {
         un2 = fn;
       });
+    void desktop
+      .onWindowHidden((hidden) => {
+        bgm.setHidden(hidden);
+      })
+      .then((fn) => {
+        un3 = fn;
+      });
+    const onVis = () => bgm.setHidden(document.hidden);
+    document.addEventListener('visibilitychange', onVis);
     return () => {
       un1();
       un2();
+      un3();
+      document.removeEventListener('visibilitychange', onVis);
     };
   }, [setAlwaysOnTop, showToast]);
 

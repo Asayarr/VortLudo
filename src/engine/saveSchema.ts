@@ -6,7 +6,7 @@ export function defaultSave(): SaveData {
   return {
     version: 1,
     srs: {},
-    settings: { crt: true, lowPower: false, volume: 0.6, muted: false },
+    settings: { crt: true, lowPower: false, volume: 0.85, muted: false, bgmVolume: 0.55, bgmMuted: false },
     stats: { runs: 0, bestAnte: 0, bestHand: 0, answered: 0, correct: 0 },
     seenJokers: [],
     customWords: [],
@@ -71,6 +71,8 @@ export function parseSave(raw: string | null | undefined): SaveData {
       lowPower: bool(s.lowPower, def.settings.lowPower),
       volume: Math.min(1, Math.max(0, num(s.volume, def.settings.volume))),
       muted: bool(s.muted, def.settings.muted),
+      bgmVolume: Math.min(1, Math.max(0, num(s.bgmVolume, def.settings.bgmVolume))),
+      bgmMuted: bool(s.bgmMuted, def.settings.bgmMuted),
     },
     stats: {
       runs: num(st.runs, 0),

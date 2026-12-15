@@ -71,4 +71,9 @@ export const desktop = {
     const { listen } = await import('@tauri-apps/api/event');
     return listen<string>('boss-key-failed', (e) => cb(e.payload));
   },
+  async onWindowHidden(cb: (hidden: boolean) => void): Promise<() => void> {
+    if (!isTauri()) return () => {};
+    const { listen } = await import('@tauri-apps/api/event');
+    return listen<boolean>('window-hidden', (e) => cb(e.payload));
+  },
 };

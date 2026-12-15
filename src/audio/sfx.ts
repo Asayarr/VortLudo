@@ -1,19 +1,28 @@
-// 纯 Web Audio 实时合成的复古音效，不依赖任何音频文件
+// 纯 Web Audio 实时合成复古音效 + 共享主总线（带动态压缩器防爆音、提升响度）
 let ctx: AudioContext | null = null;
-let master: GainNode | null = null;
-let volume = 0.6;
+let sfxBus: GainNode | null = null;
+let compressor: DynamicsCompressorNode | null = null;
+let volume = 0.85;
 let muted = false;
 
-function ac(): AudioContext | null {
+export function getAudioContext(): { ctx: AudioContext; destination: AudioNode } | null {
   try {
     if (!ctx) {
       ctx = new AudioContext();
-      master = ctx.createGain();
-      master.connect(ctx.destination);
+      compressor = ctx.createDynamicsCompressor();
+      compressor.threshold.value = -14;
+      compressor.knee.value = 18;
+      compressor.ratio.value = 6;
+      compressor.attack.value = 0.005;
+      compressor.release.value = 0.15;
+      compressor.connect(ctx.destination);
+
+      sfxBus = ctx.createGain();
+      sfxBus.connect(compressor);
     }
-    master!.gain.value = muted ? 0 : volume * 0.45;
+    sfxBus!.gain.value = muted ? 0 : volume * 1.15;
     if (ctx.state === 'suspended') void ctx.resume();
-    return ctx;
+    return { ctx, destination: compressor! };
   } catch {
     return null;
   }
@@ -22,12 +31,13 @@ function ac(): AudioContext | null {
 export function setAudio(v: number, m: boolean) {
   volume = v;
   muted = m;
-  if (master) master.gain.value = muted ? 0 : volume * 0.45;
+  if (sfxBus) sfxBus.gain.value = muted ? 0 : volume * 1.15;
 }
 
-function tone(freq: number, dur: number, type: OscillatorType = 'square', gain = 0.15, when = 0, slideTo?: number) {
-  const c = ac();
-  if (!c || !master || muted) return;
+function tone(freq: number, dur: number, type: OscillatorType = 'square', gain = 0.34, when = 0, slideTo?: number) {
+  const ready = getAudioContext();
+  if (!ready || !sfxBus || muted) return;
+  const { ctx: c } = ready;
   const o = c.createOscillator();
   const g = c.createGain();
   const t = c.currentTime + when;
@@ -38,14 +48,15 @@ function tone(freq: number, dur: number, type: OscillatorType = 'square', gain =
   g.gain.exponentialRampToValueAtTime(gain, t + 0.008);
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   o.connect(g);
-  g.connect(master);
+  g.connect(sfxBus);
   o.start(t);
   o.stop(t + dur + 0.03);
 }
 
-function noise(dur: number, gain = 0.12, when = 0, freq = 1800) {
-  const c = ac();
-  if (!c || !master || muted) return;
+function noise(dur: number, gain = 0.32, when = 0, freq = 1800) {
+  const ready = getAudioContext();
+  if (!ready || !sfxBus || muted) return;
+  const { ctx: c } = ready;
   const len = Math.floor(c.sampleRate * dur);
   const buf = c.createBuffer(1, len, c.sampleRate);
   const data = buf.getChannelData(0);
@@ -59,44 +70,44 @@ function noise(dur: number, gain = 0.12, when = 0, freq = 1800) {
   g.gain.value = gain;
   src.connect(f);
   f.connect(g);
-  g.connect(master);
+  g.connect(sfxBus);
   src.start(c.currentTime + when);
 }
 
 const semis = (base: number, n: number) => base * Math.pow(2, n / 12);
 
 export const sfx = {
-  hover: () => tone(1500, 0.025, 'square', 0.025),
-  click: () => tone(880, 0.04, 'square', 0.06),
-  select: () => tone(620, 0.07, 'square', 0.08, 0, 930),
-  deselect: () => tone(560, 0.06, 'square', 0.06, 0, 380),
-  discard: () => noise(0.2, 0.18, 0, 2400),
-  deal: () => noise(0.06, 0.08, 0, 3500),
+  hover: () => tone(1480, 0.025, 'triangle', 0.08),
+  click: () => tone(880, 0.045, 'square', 0.2),
+  select: () => tone(620, 0.075, 'square', 0.24, 0, 930),
+  deselect: () => tone(560, 0.065, 'square', 0.2, 0, 380),
+  discard: () => noise(0.2, 0.42, 0, 2400),
+  deal: () => noise(0.07, 0.28, 0, 3400),
   /** 连击筹码：每一步升一个半音 */
   chip: (i: number) => {
     const f = semis(392, Math.min(i, 24));
-    tone(f, 0.08, 'square', 0.08);
-    tone(f * 2, 0.05, 'triangle', 0.035, 0.01);
+    tone(f, 0.09, 'square', 0.25);
+    tone(f * 2, 0.06, 'triangle', 0.14, 0.01);
   },
-  mult: () => tone(220, 0.15, 'sawtooth', 0.09, 0, 440),
+  mult: () => tone(220, 0.17, 'sawtooth', 0.28, 0, 440),
   xmult: () => {
-    tone(330, 0.08, 'sawtooth', 0.09);
-    tone(660, 0.18, 'sawtooth', 0.09, 0.07, 990);
+    tone(330, 0.09, 'sawtooth', 0.28);
+    tone(660, 0.2, 'sawtooth', 0.3, 0.07, 990);
   },
-  fizzle: () => tone(200, 0.18, 'triangle', 0.08, 0, 110),
+  fizzle: () => tone(200, 0.2, 'triangle', 0.26, 0, 110),
   right: () => {
-    tone(880, 0.07, 'square', 0.07);
-    tone(1320, 0.13, 'square', 0.07, 0.06);
+    tone(880, 0.08, 'square', 0.24);
+    tone(1320, 0.14, 'square', 0.26, 0.06);
   },
-  wrong: () => tone(160, 0.3, 'sawtooth', 0.1, 0, 85),
+  wrong: () => tone(165, 0.32, 'sawtooth', 0.3, 0, 85),
   coin: () => {
-    tone(1250, 0.05, 'square', 0.06);
-    tone(1870, 0.12, 'square', 0.06, 0.05);
+    tone(1250, 0.06, 'square', 0.22);
+    tone(1870, 0.14, 'square', 0.24, 0.05);
   },
   total: () => {
-    noise(0.35, 0.14, 0, 900);
-    tone(110, 0.4, 'sawtooth', 0.1, 0, 55);
+    noise(0.32, 0.32, 0, 900);
+    tone(110, 0.42, 'sawtooth', 0.32, 0, 55);
   },
-  clear: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.16, 'square', 0.07, i * 0.09)),
-  lose: () => [392, 330, 262, 196].forEach((f, i) => tone(f, 0.22, 'triangle', 0.09, i * 0.14)),
+  clear: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.18, 'square', 0.24, i * 0.09)),
+  lose: () => [392, 330, 262, 196].forEach((f, i) => tone(f, 0.24, 'triangle', 0.28, i * 0.14)),
 };

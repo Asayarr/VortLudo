@@ -156,6 +156,8 @@ export interface Settings {
   lowPower: boolean;
   volume: number;
   muted: boolean;
+  bgmVolume: number;
+  bgmMuted: boolean;
 }
 
 export interface SaveStats {

@@ -34,6 +34,7 @@ import { drawWeight, masteryOf, updateSrs } from './srs';
 import { parseCustomVocabJson, type ImportResult } from './customVocab';
 import { loadSaveRaw, writeSaveRaw } from '@/platform/desktop';
 import { setAudio, sfx } from '@/audio/sfx';
+import { bgm } from '@/audio/bgm';
 
 export type Phase = 'title' | 'play' | 'quiz' | 'scoring' | 'round_clear' | 'shop' | 'victory' | 'gameover';
 
@@ -298,6 +299,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       const save = parseSave(raw);
       registerCustomWords(save.customWords);
       setAudio(save.settings.volume, save.settings.muted);
+      bgm.configure(save.settings.bgmVolume, save.settings.bgmMuted, save.settings.muted);
       set({ save, hydrated: true });
     },
 
@@ -320,6 +322,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       const prev = get().save;
       const nextSettings = { ...prev.settings, ...patch };
       setAudio(nextSettings.volume, nextSettings.muted);
+      bgm.configure(nextSettings.bgmVolume, nextSettings.bgmMuted, nextSettings.muted);
       const nextSave: SaveData = { ...prev, settings: nextSettings };
       set({ save: nextSave });
       persist(nextSave);

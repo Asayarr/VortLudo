@@ -227,15 +227,34 @@ export function SettingsModal() {
             />
           </label>
           <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span>静音</span>
+            <span>全部静音</span>
             <input
               type="checkbox"
               checked={settings.muted}
               onChange={(e) => updateSettings({ muted: e.target.checked })}
             />
           </label>
+          <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span>背景音乐开关（Lo-fi 牌桌配乐）</span>
+            <input
+              type="checkbox"
+              checked={!settings.bgmMuted}
+              onChange={(e) => updateSettings({ bgmMuted: !e.target.checked })}
+            />
+          </label>
           <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 14 }}>
-            <span>复古音效音量 ({Math.round(settings.volume * 100)}%)</span>
+            <span>背景音乐音量 (<span className="num">{Math.round(settings.bgmVolume * 100)}%</span>)</span>
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.05}
+              value={settings.bgmVolume}
+              onChange={(e) => updateSettings({ bgmVolume: Number(e.target.value) })}
+            />
+          </label>
+          <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 14 }}>
+            <span>复古音效音量 (<span className="num">{Math.round(settings.volume * 100)}%</span>)</span>
             <input
               type="range"
               min={0}

@@ -13,11 +13,13 @@ fn toggle_main(app: &AppHandle) {
         let visible = w.is_visible().unwrap_or(false);
         let minimized = w.is_minimized().unwrap_or(false);
         if visible && !minimized {
+            let _ = app.emit("window-hidden", true);
             let _ = w.hide();
         } else {
             let _ = w.show();
             let _ = w.unminimize();
             let _ = w.set_focus();
+            let _ = app.emit("window-hidden", false);
         }
     }
 }
@@ -51,6 +53,7 @@ fn write_save(app: AppHandle, payload: String) -> Result<(), String> {
 #[tauri::command]
 fn hide_window(app: AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
+        let _ = app.emit("window-hidden", true);
         let _ = w.hide();
     }
 }
