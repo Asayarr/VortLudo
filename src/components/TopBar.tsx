@@ -33,7 +33,7 @@ export function TopBar() {
     <header className="topbar">
       <div className="topbar-drag" data-tauri-drag-region>
         <span className="topbar-brand">★ VORTLUDO</span>
-        <span className="topbar-hint">世界语词游 Demo · Ctrl+Alt+H 老板键 · F8 置顶 · F11 全屏</span>
+        <span className="topbar-hint">世界语词游 · Ctrl+Alt+H 老板键 · F8 置顶 · F11 全屏</span>
       </div>
       <div className="topbar-actions">
         <button className={`top-btn ${alwaysOnTop ? 'active' : ''}`} onClick={onToggleTop} title="切换窗口置顶 (F8)">

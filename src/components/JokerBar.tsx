@@ -1,20 +1,24 @@
 import { JOKER_BY_ID, MAX_JOKERS } from '@/data/jokers';
+import { CONSUMABLE_BY_ID, MAX_CONSUMABLES } from '@/data/consumables';
 import { useGameStore } from '@/engine/runStore';
 
 export function JokerBar() {
   const jokers = useGameStore((s) => s.jokers);
+  const consumables = useGameStore((s) => s.consumables);
   const activeJokerId = useGameStore((s) => s.playback?.activeJokerId ?? null);
   const phase = useGameStore((s) => s.phase);
   const moveJoker = useGameStore((s) => s.moveJoker);
   const sellJoker = useGameStore((s) => s.sellJoker);
+  const useConsumable = useGameStore((s) => s.useConsumable);
   const canEdit = phase === 'play' || phase === 'shop';
 
-  const emptyCount = Math.max(0, MAX_JOKERS - jokers.length);
+  const emptyJokers = Math.max(0, MAX_JOKERS - jokers.length);
+  const emptyCons = Math.max(0, MAX_CONSUMABLES - consumables.length);
 
   return (
     <section className="px-panel joker-bar">
       <span className="joker-slot-label">
-        词缀小丑 {jokers.length}/{MAX_JOKERS}
+        小丑 {jokers.length}/{MAX_JOKERS}
       </span>
       <div className="joker-list">
         {jokers.map((id, idx) => {
@@ -62,9 +66,37 @@ export function JokerBar() {
             </div>
           );
         })}
-        {Array.from({ length: emptyCount }).map((_, i) => (
+        {Array.from({ length: emptyJokers }).map((_, i) => (
           <div key={`empty-${i}`} className="joker-empty">
-            空槽位
+            空槽
+          </div>
+        ))}
+      </div>
+
+      <span className="joker-slot-label" style={{ color: '#c49cff' }}>
+        卷轴 {consumables.length}/{MAX_CONSUMABLES}
+      </span>
+      <div className="consumable-bar">
+        {consumables.map((id, idx) => {
+          const def = CONSUMABLE_BY_ID[id];
+          return (
+            <div key={`${id}-${idx}`} className="consumable-card" title={`${def.name} (${def.zh})\n${def.desc}`}>
+              <div style={{ fontSize: 20, fontWeight: 700, color: '#d9b5ff' }}>{def.glyph}</div>
+              <div style={{ fontSize: 12, fontWeight: 700 }}>{def.zh}</div>
+              <button
+                className="joker-mini-btn"
+                style={{ width: '100%', background: '#4e2a78', borderColor: '#b782ff' }}
+                disabled={phase !== 'play' && def.needsSelection}
+                onClick={() => useConsumable(idx)}
+              >
+                使用
+              </button>
+            </div>
+          );
+        })}
+        {Array.from({ length: emptyCons }).map((_, i) => (
+          <div key={`c-empty-${i}`} className="consumable-empty">
+            卷轴槽
           </div>
         ))}
       </div>

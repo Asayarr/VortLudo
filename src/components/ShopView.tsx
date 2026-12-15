@@ -1,32 +1,25 @@
 import { JOKER_BY_ID } from '@/data/jokers';
+import { CONSUMABLE_BY_ID } from '@/data/consumables';
 import { useGameStore } from '@/engine/runStore';
 import { WordCard } from './WordCard';
-
-const ED_INFO = {
-  foil: { name: '闪箔强化卷轴', desc: '随机将牌库中 1 张基础词卡升级为闪箔（+50 筹码）' },
-  holo: { name: '全息强化卷轴', desc: '随机将牌库中 1 张基础词卡升级为全息（+10 倍率）' },
-  polychrome: { name: '多彩强化卷轴', desc: '随机将牌库中 1 张基础词卡升级为多彩（倍率 ×1.5）' },
-  base: { name: '强化卷轴', desc: '' },
-};
 
 export function ShopView() {
   const shop = useGameStore((s) => s.shop);
   const money = useGameStore((s) => s.money);
   const buyJoker = useGameStore((s) => s.buyJoker);
+  const buyConsumable = useGameStore((s) => s.buyConsumable);
   const pickPackCard = useGameStore((s) => s.pickPackCard);
-  const buyEnhance = useGameStore((s) => s.buyEnhance);
   const rerollShop = useGameStore((s) => s.rerollShop);
   const nextBlind = useGameStore((s) => s.nextBlind);
 
   if (!shop) return null;
-  const ed = ED_INFO[shop.enhanceEdition];
 
   return (
     <div className="px-panel" style={{ padding: 16, flex: 1, display: 'flex', flexDirection: 'column', overflowY: 'auto' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
         <div>
           <div style={{ fontSize: 24, fontWeight: 700, color: '#f5b935' }}>BUTIKO · 词缀商店</div>
-          <div style={{ fontSize: 12, color: '#b4bec7' }}>用金币买词缀小丑、扩充新词卡或给词卡镀膜</div>
+          <div style={{ fontSize: 12, color: '#b4bec7' }}>买词缀小丑、构词卷轴，或抽词书卡包扩充你的世界语牌库</div>
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
           <button className="px-btn gold sm" disabled={money < shop.rerollCost} onClick={rerollShop}>
@@ -40,7 +33,7 @@ export function ShopView() {
 
       <div className="shop-grid">
         <div className="shop-section">
-          <div style={{ fontWeight: 700, fontSize: 15 }}>词缀小丑（可拖拽/点击顶部槽位调序）</div>
+          <div style={{ fontWeight: 700, fontSize: 15 }}>词缀小丑（可点顶部 ◀ ▶ 调结算顺序）</div>
           <div className="shop-offers">
             {shop.jokers.length === 0 && <div style={{ color: '#8b99a6', fontSize: 13 }}>全部小丑已拥有！</div>}
             {shop.jokers.map((offer, idx) => {
@@ -65,38 +58,48 @@ export function ShopView() {
               );
             })}
           </div>
+
+          <div style={{ borderTop: '2px dashed #364757', marginTop: 12, paddingTop: 10 }}>
+            <div style={{ fontWeight: 700, fontSize: 15, color: '#d5a8ff' }}>构词卷轴（买进顶部卷轴槽，对局时点手牌使用）</div>
+            <div className="shop-offers">
+              {shop.consumables.map((offer, idx) => {
+                const def = CONSUMABLE_BY_ID[offer.id];
+                return (
+                  <div
+                    key={`${offer.id}-${idx}`}
+                    className="shop-joker-item"
+                    style={{ borderColor: '#7d4cb8', background: '#211730' }}
+                  >
+                    <div>
+                      <div style={{ fontSize: 20, fontWeight: 700, color: '#d5a8ff' }}>{def.glyph}</div>
+                      <div style={{ fontWeight: 700, fontSize: 14 }}>{def.zh}</div>
+                      <div style={{ fontSize: 11, color: '#d7cde6', marginTop: 4, lineHeight: 1.35 }}>{def.desc}</div>
+                    </div>
+                    <button
+                      className="px-btn sm blue"
+                      disabled={offer.sold || money < def.price}
+                      onClick={() => buyConsumable(idx)}
+                    >
+                      {offer.sold ? '已购入' : `购买 $${def.price}`}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
         </div>
 
-        <div className="shop-section" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div>
-            <div style={{ fontWeight: 700, fontSize: 15 }}>词书补充包（$3 · 3 选 1 加入牌库）</div>
-            {shop.packBought ? (
-              <div style={{ fontSize: 12, color: '#38c26d', marginTop: 8 }}>本轮已挑选新词卡！</div>
-            ) : (
-              <div style={{ display: 'flex', gap: 10, marginTop: 10, flexWrap: 'wrap' }}>
-                {shop.packChoices.map((card) => (
-                  <WordCard
-                    key={card.uid}
-                    card={card}
-                    revealZh
-                    onClick={() => pickPackCard(card.uid)}
-                  />
-                ))}
-              </div>
-            )}
-          </div>
-
-          <div style={{ borderTop: '2px dashed #364757', paddingTop: 10 }}>
-            <div style={{ fontWeight: 700, fontSize: 15 }}>{ed.name}</div>
-            <div style={{ fontSize: 12, color: '#b4bec7', margin: '4px 0 8px' }}>{ed.desc}</div>
-            <button
-              className="px-btn sm blue"
-              disabled={shop.enhanceBought || money < shop.enhancePrice}
-              onClick={buyEnhance}
-            >
-              {shop.enhanceBought ? '已强化' : `立即强化 $${shop.enhancePrice}`}
-            </button>
-          </div>
+        <div className="shop-section">
+          <div style={{ fontWeight: 700, fontSize: 15 }}>词书补充包（$3 · 3 选 1 加入牌库）</div>
+          {shop.packBought ? (
+            <div style={{ fontSize: 12, color: '#38c26d', marginTop: 10 }}>本轮已挑选新词卡！</div>
+          ) : (
+            <div style={{ display: 'flex', gap: 10, marginTop: 10, flexWrap: 'wrap' }}>
+              {shop.packChoices.map((card) => (
+                <WordCard key={card.uid} card={card} revealZh onClick={() => pickPackCard(card.uid)} />
+              ))}
+            </div>
+          )}
         </div>
       </div>
     </div>

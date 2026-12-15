@@ -80,9 +80,11 @@ export function QuizModal() {
           </div>
         )}
 
-        <div style={{ display: 'flex', justifyContent: 'center', marginTop: 10 }}>
-          <PixelIcon name={word.icon} color={suit.color} />
-        </div>
+        {!q.hideIcon && (
+          <div style={{ display: 'flex', justifyContent: 'center', marginTop: 10 }}>
+            <PixelIcon name={word.icon} color={suit.color} />
+          </div>
+        )}
 
         <div className="quiz-prompt">{q.prompt}</div>
         <div style={{ textAlign: 'center', fontSize: 12, color: '#b4bec7' }}>

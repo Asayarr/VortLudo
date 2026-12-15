@@ -14,16 +14,22 @@ export interface ScoreParams {
   handsPlayedThisBlind: number;
   /** 本手平均答题耗时（ms） */
   avgResponseMs: number;
+  /** 本手是否是本盲注最后一手（handsLeft === 1） */
+  isLastHand?: boolean;
+  /** 本盲注已弃牌次数 */
+  discardsUsedThisBlind?: number;
+  /** 词典中已熟记词数 */
+  masteredCount?: number;
+  /** 本局已购买词书补充包次数 */
+  packsBought?: number;
 }
 
-/** 单张词卡的基础筹码：词根越长越值钱 */
 export function cardChips(word: WordEntry): number {
   return 5 + word.root.length * 2;
 }
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
-/** 判断是否同时打出了 X 与 malX（同词根，一张带 mal- 一张不带） */
 export function hasAntonymPair(words: WordEntry[]): boolean {
   for (const a of words) {
     if (a.parts[0] !== 'mal') continue;
@@ -32,11 +38,16 @@ export function hasAntonymPair(words: WordEntry[]): boolean {
   return false;
 }
 
-/**
- * 计分管线：基础牌型 → 逐张计分牌（含重触发、闪卡、单卡小丑）→ 按槽位顺序结算整手小丑。
- * 输出逐步事件流，前端按顺序播放动画。
- */
-export function scoreHand({ played, jokers, handsPlayedThisBlind, avgResponseMs }: ScoreParams): ScoreResult {
+export function scoreHand({
+  played,
+  jokers,
+  handsPlayedThisBlind,
+  avgResponseMs,
+  isLastHand = false,
+  discardsUsedThisBlind = 0,
+  masteredCount = 0,
+  packsBought = 0,
+}: ScoreParams): ScoreResult {
   const steps: ScoreStep[] = [];
   const scoring = played.filter((p) => p.correct);
   const words = scoring.map((p) => p.word);
@@ -85,12 +96,16 @@ export function scoreHand({ played, jokers, handsPlayedThisBlind, avgResponseMs 
         } else if (j === 'mal' && p.word.pos === 'adj') {
           mult += 3;
           push({ kind: 'joker', jokerId: j, uid: p.card.uid, text: '+3 倍率', tone: 'mult' });
+        } else if (j === 'eg' && (p.card.edition === 'holo' || p.card.edition === 'polychrome')) {
+          mult = round2(mult * 1.5);
+          push({ kind: 'joker', jokerId: j, uid: p.card.uid, text: '-eg- ×1.5', tone: 'xmult' });
         }
       }
     }
   }
 
   if (rank) {
+    const allCorrect = played.length >= 2 && scoring.length === played.length;
     for (const j of jokers) {
       let tone: ScoreTone | null = null;
       let text = '';
@@ -115,6 +130,41 @@ export function scoreHand({ played, jokers, handsPlayedThisBlind, avgResponseMs 
         money += 1;
         tone = 'mult';
         text = '+6 倍率 +$1';
+      } else if (j === 'et' && rank.id === 'unuopa') {
+        chips += 40;
+        mult += 4;
+        tone = 'mult';
+        text = '+40 筹码 +4 倍率';
+      } else if (j === 'gis' && isLastHand) {
+        chips += 60;
+        mult += 6;
+        tone = 'mult';
+        text = '背水 +60/+6';
+      } else if (j === 'ci' && rank.id === 'plena') {
+        mult = round2(mult * 2.5);
+        tone = 'xmult';
+        text = '全能 ×2.5';
+      } else if (j === 'ist') {
+        const bonus = Math.floor(masteredCount / 5);
+        if (bonus > 0) {
+          mult += bonus;
+          tone = 'mult';
+          text = `熟记 +${bonus} 倍率`;
+        }
+      } else if (j === 'il' && discardsUsedThisBlind > 0) {
+        const bonus = discardsUsedThisBlind * 20;
+        chips += bonus;
+        tone = 'chips';
+        text = `工具 +${bonus}`;
+      } else if (j === 'vortaro-mastro' && allCorrect) {
+        mult = round2(mult * 1.5);
+        tone = 'xmult';
+        text = '全对 ×1.5';
+      } else if (j === 'senfina-scio' && packsBought > 0) {
+        const bonus = packsBought * 2;
+        mult += bonus;
+        tone = 'mult';
+        text = `求知 +${bonus} 倍率`;
       }
       if (tone) push({ kind: 'joker', jokerId: j, text, tone });
     }

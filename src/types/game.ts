@@ -1,4 +1,4 @@
-// VortLudo 核心领域类型。数据结构按全量版设计，Demo 只是数据量少一些。
+// VortLudo 核心领域类型（Phase 2 完整版）
 
 /** 世界语四大词性 = 四种花色 */
 export type PartOfSpeech = 'noun' | 'adj' | 'verb' | 'adv';
@@ -6,8 +6,8 @@ export type PartOfSpeech = 'noun' | 'adj' | 'verb' | 'adv';
 /** 卡面版本（闪卡效果） */
 export type CardEdition = 'base' | 'foil' | 'holo' | 'polychrome';
 
-/** 词卡主题（卡包） */
-export type Theme = 'kerno' | 'socia' | 'naturo' | 'vivo';
+/** 6 大词卡主题（卡包） */
+export type Theme = 'kerno' | 'socia' | 'naturo' | 'vivo' | 'penso' | 'afikso';
 
 export interface WordEntry {
   /** 唯一 id，等于世界语原形 */
@@ -24,6 +24,8 @@ export interface WordEntry {
   exZh: string;
   icon: string;
   theme: Theme;
+  /** 是否为用户自定义导入词 */
+  custom?: boolean;
 }
 
 /** 牌库中的一张具体卡牌 */
@@ -37,18 +39,32 @@ export type HandRankId = 'plena' | 'familio' | 'kvaropo' | 'triopo' | 'vortparo'
 
 export interface HandRank {
   id: HandRankId;
-  /** 世界语牌型名 */
   name: string;
   zh: string;
   chips: number;
   mult: number;
 }
 
-export type JokerId = 'mal' | 'ej' | 'ul' | 're' | 'ek' | 'ge' | 'verda-stelo' | 'ks-volontulo';
+export type JokerId =
+  | 'mal'
+  | 'ej'
+  | 'ul'
+  | 're'
+  | 'ek'
+  | 'ge'
+  | 'verda-stelo'
+  | 'ks-volontulo'
+  | 'eg'
+  | 'et'
+  | 'gis'
+  | 'ci'
+  | 'ist'
+  | 'il'
+  | 'vortaro-mastro'
+  | 'senfina-scio';
 
 export interface JokerDef {
   id: JokerId;
-  /** 卡面大字（词缀本身） */
   glyph: string;
   name: string;
   zh: string;
@@ -57,7 +73,19 @@ export interface JokerDef {
   price: number;
 }
 
-export type BossId = 'muta' | 'rapida' | 'avara';
+export type ConsumableId = 'folio' | 'hologramo' | 'polikromo' | 'spegulo' | 'ora-monero';
+
+export interface ConsumableDef {
+  id: ConsumableId;
+  glyph: string;
+  name: string;
+  zh: string;
+  desc: string;
+  price: number;
+  needsSelection: boolean;
+}
+
+export type BossId = 'muta' | 'rapida' | 'avara' | 'nebulo' | 'muro' | 'kateno';
 
 export interface BlindDef {
   kind: 'small' | 'big' | 'boss';
@@ -74,7 +102,6 @@ export interface SrsRecord {
   intervalDays: number;
   reps: number;
   lapses: number;
-  /** 下次复习时间戳（ms） */
   due: number;
   seen: number;
   correct: number;
@@ -88,7 +115,6 @@ export interface ScoreStep {
   jokerId?: JokerId;
   text: string;
   tone: ScoreTone;
-  /** 这一步之后的累计筹码与倍率 */
   chips: number;
   mult: number;
 }
@@ -111,8 +137,8 @@ export interface QuizQuestion {
   prompt: string;
   options: string[];
   correctIndex: number;
-  /** 限时（ms），0 = 不限时 */
   timeLimitMs: number;
+  hideIcon?: boolean;
 }
 
 export interface Settings {
@@ -136,4 +162,6 @@ export interface SaveData {
   settings: Settings;
   stats: SaveStats;
   seenJokers: JokerId[];
+  customWords: WordEntry[];
+  enabledThemes: Theme[];
 }

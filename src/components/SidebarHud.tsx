@@ -45,7 +45,7 @@ export function SidebarHud() {
     <aside className="px-panel sidebar">
       <div className={`blind-banner ${blind.kind === 'boss' ? 'boss' : ''}`}>
         <div className="blind-tag">
-          ANTE {ante}/{MAX_ANTE} · ROUND {blindIndex + 1}/3
+          ANTE {ante > MAX_ANTE ? `${ante} (无尽)` : `${ante}/${MAX_ANTE}`} · ROUND {blindIndex + 1}/3
         </div>
         <div className="blind-title">{blind.zh}</div>
         <div style={{ fontSize: 11, color: '#b4bec7' }}>{blind.name}</div>

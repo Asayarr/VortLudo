@@ -1,4 +1,5 @@
 import { useGameStore } from '@/engine/runStore';
+import { ALL_THEMES, THEME_ZH } from '@/data/vocab';
 import { WordCard } from './WordCard';
 
 const SHOWCASE = [
@@ -12,12 +13,14 @@ export function TitleScreen() {
   const startNewRun = useGameStore((s) => s.startNewRun);
   const setModal = useGameStore((s) => s.setModal);
   const stats = useGameStore((s) => s.save.stats);
+  const enabledThemes = useGameStore((s) => s.save.enabledThemes);
+  const toggleTheme = useGameStore((s) => s.toggleTheme);
 
   return (
     <main className="title-screen">
       <div>
         <h1 className="title-logo">VORTLUDO</h1>
-        <div className="title-sub">ESPERANTA KARTO-LUDO · 世界语小丑牌 Demo</div>
+        <div className="title-sub">ESPERANTA KARTO-LUDO · 世界语小丑牌</div>
       </div>
 
       <div className="title-cards-preview">
@@ -40,12 +43,25 @@ export function TitleScreen() {
           词典图鉴
         </button>
         <button className="px-btn" onClick={() => setModal('help')}>
-          玩法与牌型
+          牌型演示
         </button>
       </div>
 
-      <div style={{ fontSize: 12, color: '#cbd5df', maxWidth: 540, lineHeight: 1.6 }}>
-        ♠ 名词 -o · ♥ 形容词 -a · ♣ 动词 -i · ♦ 副词 -e。凑齐牌型出牌答题，用词缀小丑叠加倍率攻克 Ante 1-3！
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'center', maxWidth: 640 }}>
+        <span style={{ fontSize: 12, color: '#b4bec7', alignSelf: 'center', marginRight: 4 }}>启用的主题卡包：</span>
+        {ALL_THEMES.map((t) => {
+          const on = enabledThemes.includes(t);
+          return (
+            <button key={t} className={`px-btn sm ${on ? 'blue' : ''}`} onClick={() => toggleTheme(t)}>
+              {on ? '✓ ' : ''}
+              {THEME_ZH[t]}
+            </button>
+          );
+        })}
+      </div>
+
+      <div style={{ fontSize: 12, color: '#cbd5df', maxWidth: 560, lineHeight: 1.6 }}>
+        ♠ 名词 -o · ♥ 形容词 -a · ♣ 动词 -i · ♦ 副词 -e · 245+ 词条 · 16 张词缀小丑 · Ante 1-8 + 无尽模式
         {stats.runs > 0 && `（已游玩 ${stats.runs} 局 · 最高单手 ${stats.bestHand} 分）`}
       </div>
     </main>

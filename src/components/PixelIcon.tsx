@@ -1,8 +1,18 @@
 import { memo, type ReactElement } from 'react';
 import { ICONS } from '@/data/icons';
 
-/** 12x12 像素图标：按行合并连续像素成矩形，crispEdges 保证锐利 */
-export const PixelIcon = memo(function PixelIcon({ name, color, light = '#fff6e0' }: { name: string; color: string; light?: string }) {
+/** 12x12 像素图标：按行合并连续像素成矩形，crispEdges 保证锐利，size 控制显示尺寸 */
+export const PixelIcon = memo(function PixelIcon({
+  name,
+  color,
+  light = '#fff6e0',
+  size = 48,
+}: {
+  name: string;
+  color: string;
+  light?: string;
+  size?: number;
+}) {
   const rows = ICONS[name] ?? ICONS.star;
   const rects: ReactElement[] = [];
   rows.forEach((row, y) => {
@@ -20,7 +30,13 @@ export const PixelIcon = memo(function PixelIcon({ name, color, light = '#fff6e0
     }
   });
   return (
-    <svg className="pixel-icon" viewBox="0 0 12 12" shapeRendering="crispEdges" aria-hidden>
+    <svg
+      className="pixel-icon"
+      style={{ width: size, height: size }}
+      viewBox="0 0 12 12"
+      shapeRendering="crispEdges"
+      aria-hidden
+    >
       {rects}
     </svg>
   );

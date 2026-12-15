@@ -1,4 +1,5 @@
 import type { PartOfSpeech, Theme, WordEntry } from '@/types/game';
+import { EXTRA_VOCAB } from './vocabExtra';
 
 function w(
   parts: string[],
@@ -120,19 +121,42 @@ const ADVS: WordEntry[] = [
   w(['hejm', 'e'], 'hejm', 'adv', '在家', 'Hodiaŭ mi restas hejme.', '今天我待在家。', 'house', 'vivo'),
 ];
 
-export const VOCAB: WordEntry[] = [...NOUNS, ...ADJS, ...VERBS, ...ADVS];
+export const BUILTIN_VOCAB: WordEntry[] = [...NOUNS, ...ADJS, ...VERBS, ...ADVS, ...EXTRA_VOCAB];
+export const VOCAB: WordEntry[] = BUILTIN_VOCAB;
 
-export const VOCAB_BY_ID: Record<string, WordEntry> = Object.fromEntries(VOCAB.map((v) => [v.id, v]));
+const runtimeMap: Record<string, WordEntry> = Object.fromEntries(BUILTIN_VOCAB.map((v) => [v.id, v]));
+export const VOCAB_BY_ID: Record<string, WordEntry> = runtimeMap;
+
+let customList: WordEntry[] = [];
+
+export function registerCustomWords(words: WordEntry[]) {
+  // 先清掉旧自定义词，再写入新列表
+  for (const old of customList) {
+    if (!BUILTIN_VOCAB.some((b) => b.id === old.id)) delete runtimeMap[old.id];
+  }
+  customList = words;
+  for (const w of words) {
+    if (!(w.id in runtimeMap)) runtimeMap[w.id] = w;
+  }
+}
+
+export function getAllVocab(): WordEntry[] {
+  return [...BUILTIN_VOCAB, ...customList];
+}
 
 export function getWord(id: string): WordEntry {
-  const word = VOCAB_BY_ID[id];
+  const word = runtimeMap[id];
   if (!word) throw new Error(`Unknown word: ${id}`);
   return word;
 }
+
+export const ALL_THEMES: Theme[] = ['kerno', 'socia', 'naturo', 'vivo', 'penso', 'afikso'];
 
 export const THEME_ZH: Record<Theme, string> = {
   kerno: '核心',
   socia: '社交旅行',
   naturo: '自然',
   vivo: '生活',
+  penso: '思维情感',
+  afikso: '词缀派生',
 };

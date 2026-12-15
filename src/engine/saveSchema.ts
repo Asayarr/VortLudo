@@ -1,5 +1,6 @@
-import type { JokerId, SaveData } from '@/types/game';
+import type { JokerId, SaveData, Theme, WordEntry } from '@/types/game';
 import { JOKER_BY_ID } from '@/data/jokers';
+import { ALL_THEMES } from '@/data/vocab';
 
 export function defaultSave(): SaveData {
   return {
@@ -8,6 +9,8 @@ export function defaultSave(): SaveData {
     settings: { crt: true, lowPower: false, volume: 0.6, muted: false },
     stats: { runs: 0, bestAnte: 0, bestHand: 0, answered: 0, correct: 0 },
     seenJokers: [],
+    customWords: [],
+    enabledThemes: [...ALL_THEMES],
   };
 }
 
@@ -15,7 +18,6 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object
 const num = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
 const bool = (v: unknown, d: boolean) => (typeof v === 'boolean' ? v : d);
 
-/** 解析存档；损坏或缺字段时安全回退到默认值，绝不抛错 */
 export function parseSave(raw: string | null | undefined): SaveData {
   const def = defaultSave();
   if (!raw) return def;
@@ -49,6 +51,18 @@ export function parseSave(raw: string | null | undefined): SaveData {
     ? (data.seenJokers.filter((j) => typeof j === 'string' && j in JOKER_BY_ID) as JokerId[])
     : [];
 
+  const validThemes = new Set<string>(ALL_THEMES);
+  const parsedThemes = Array.isArray(data.enabledThemes)
+    ? (data.enabledThemes.filter((t) => typeof t === 'string' && validThemes.has(t)) as Theme[])
+    : [];
+  const enabledThemes = parsedThemes.length > 0 ? parsedThemes : [...ALL_THEMES];
+
+  const customWords = Array.isArray(data.customWords)
+    ? (data.customWords.filter(
+        (w) => isObj(w) && typeof w.id === 'string' && typeof w.eo === 'string' && typeof w.zh === 'string' && Array.isArray(w.parts),
+      ) as WordEntry[])
+    : [];
+
   return {
     version: 1,
     srs,
@@ -66,5 +80,7 @@ export function parseSave(raw: string | null | undefined): SaveData {
       correct: num(st.correct, 0),
     },
     seenJokers,
+    customWords,
+    enabledThemes,
   };
 }

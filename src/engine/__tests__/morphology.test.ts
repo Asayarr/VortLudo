@@ -27,8 +27,8 @@ describe('构词拆分', () => {
 });
 
 describe('词库完整性', () => {
-  it('至少 80 个词且 id 唯一', () => {
-    expect(VOCAB.length).toBeGreaterThanOrEqual(80);
+  it('至少 240 个词且 id 唯一', () => {
+    expect(VOCAB.length).toBeGreaterThanOrEqual(240);
     expect(new Set(VOCAB.map((v) => v.id)).size).toBe(VOCAB.length);
   });
   it.each(VOCAB.map((v) => [v.eo, v] as const))('%s 拼写、词根、词尾、图标一致', (_, v) => {

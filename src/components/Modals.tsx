@@ -1,23 +1,89 @@
+import { useEffect, useState } from 'react';
 import { HAND_RANKS, RANK_ORDER } from '@/engine/evaluateHand';
 import { SUITS } from '@/engine/morphology';
 import { useGameStore } from '@/engine/runStore';
+import type { HandRankId } from '@/types/game';
+import { WordCard } from './WordCard';
+import { sfx } from '@/audio/sfx';
+
+const RANK_DEMOS: Record<HandRankId, { wordIds: string[]; tip: string }> = {
+  plena: {
+    wordIds: ['domo', 'bona', 'lerni', 'bone'],
+    tip: '同时打出 名词(-o) + 形容词(-a) + 动词(-i) + 副词(-e) 四种不同词性！',
+  },
+  familio: {
+    wordIds: ['lerni', 'lernejo', 'lernanto'],
+    tip: '打出 3 张及以上共享同一词根（如 lern-）或同一词缀（如 mal-）的词卡！',
+  },
+  kvaropo: {
+    wordIds: ['domo', 'libro', 'akvo', 'tago'],
+    tip: '打出 4 张同一词性花色的词卡（例如 4 张黑桃 -o 名词）。',
+  },
+  triopo: {
+    wordIds: ['bona', 'granda', 'nova'],
+    tip: '打出 3 张同一词性花色的词卡（例如 3 张红桃 -a 形容词）。',
+  },
+  vortparo: {
+    wordIds: ['bona', 'malbona'],
+    tip: '打出 2 张同一词根的词卡（同时出反义对还能触发 mal- 小丑 ×2 倍率！）。',
+  },
+  paro: {
+    wordIds: ['amiko', 'lingvo'],
+    tip: '打出 2 张同一词性花色的词卡。',
+  },
+  unuopa: {
+    wordIds: ['stelo'],
+    tip: '任意单张词卡出牌；搭配 -et- 小丑也能打出可观高分！',
+  },
+};
 
 export function HelpModal() {
   const modal = useGameStore((s) => s.modal);
   const setModal = useGameStore((s) => s.setModal);
+  const [activeRank, setActiveRank] = useState<HandRankId>('plena');
+  const [animStep, setAnimStep] = useState(0);
+  const [replayKey, setReplayKey] = useState(0);
+
+  const demo = RANK_DEMOS[activeRank];
+  const rank = HAND_RANKS[activeRank];
+
+  useEffect(() => {
+    if (modal !== 'help') return;
+    setAnimStep(0);
+    let step = 0;
+    const t = setInterval(() => {
+      step += 1;
+      if (step <= demo.wordIds.length) {
+        setAnimStep(step);
+        sfx.chip(step - 1);
+      } else {
+        clearInterval(t);
+      }
+    }, 260);
+    return () => clearInterval(t);
+  }, [modal, activeRank, replayKey, demo.wordIds.length]);
+
   if (modal !== 'help') return null;
+
+  const selectRank = (id: HandRankId) => {
+    setActiveRank(id);
+    setReplayKey((k) => k + 1);
+  };
 
   return (
     <div className="modal-backdrop" onClick={() => setModal('none')}>
-      <div className="px-panel modal-box" onClick={(e) => e.stopPropagation()}>
+      <div className="px-panel modal-box wide" onClick={(e) => e.stopPropagation()}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <div style={{ fontSize: 22, fontWeight: 700, color: '#f5b935' }}>世界语牌型与花色速查</div>
+          <div>
+            <div style={{ fontSize: 22, fontWeight: 700, color: '#f5b935' }}>世界语牌型与花色交互演示</div>
+            <div style={{ fontSize: 12, color: '#b4bec7' }}>点击左侧任意牌型，右侧实时发牌演示触发效果</div>
+          </div>
           <button className="px-btn sm red" onClick={() => setModal('none')}>
             关闭
           </button>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8, margin: '12px 0' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8, margin: '10px 0' }}>
           {Object.values(SUITS).map((s) => (
             <div
               key={s.pos}
@@ -25,49 +91,80 @@ export function HelpModal() {
                 background: '#10161c',
                 border: `2px solid ${s.color}`,
                 borderRadius: 6,
-                padding: '6px 8px',
+                padding: '5px 8px',
                 textAlign: 'center',
               }}
             >
-              <div style={{ color: s.color, fontWeight: 700, fontSize: 18 }}>
+              <span style={{ color: s.color, fontWeight: 700, fontSize: 16 }}>
                 {s.symbol} {s.ending}
-              </div>
-              <div style={{ fontSize: 12 }}>{s.zh}</div>
+              </span>
+              <span style={{ fontSize: 12, marginLeft: 6 }}>{s.zh}</span>
             </div>
           ))}
         </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-          {RANK_ORDER.map((id) => {
-            const r = HAND_RANKS[id];
-            return (
-              <div
-                key={id}
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  background: '#10161c',
-                  padding: '7px 10px',
-                  borderRadius: 6,
-                  border: '1px solid #30404e',
-                }}
-              >
-                <div>
-                  <span style={{ fontWeight: 700 }}>{r.zh}</span>
-                  <span style={{ fontSize: 12, color: '#9eb0c0', marginLeft: 8 }}>{r.name}</span>
-                </div>
-                <div>
-                  <span style={{ color: '#54a8ff', fontWeight: 700 }}>{r.chips}</span>
-                  <span style={{ color: '#ff6b68', margin: '0 6px' }}>×</span>
-                  <span style={{ color: '#ff6b68', fontWeight: 700 }}>{r.mult}</span>
-                </div>
+        <div className="help-layout">
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            {RANK_ORDER.map((id) => {
+              const r = HAND_RANKS[id];
+              return (
+                <button
+                  key={id}
+                  className={`help-rank-btn ${activeRank === id ? 'active' : ''}`}
+                  onClick={() => selectRank(id)}
+                >
+                  <div>
+                    <div style={{ fontWeight: 700, fontSize: 14 }}>{r.zh}</div>
+                    <div style={{ fontSize: 11, color: '#9eb0c0' }}>{r.name}</div>
+                  </div>
+                  <div style={{ fontSize: 14 }}>
+                    <span style={{ color: '#54a8ff', fontWeight: 700 }}>{r.chips}</span>
+                    <span style={{ color: '#ff6b68', margin: '0 4px' }}>×</span>
+                    <span style={{ color: '#ff6b68', fontWeight: 700 }}>{r.mult}</span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="help-stage">
+            <div style={{ textAlign: 'center' }}>
+              <div style={{ fontSize: 20, fontWeight: 700, color: '#f5b935' }}>
+                {rank.zh} · {rank.name}
               </div>
-            );
-          })}
+              <div style={{ fontSize: 12, color: '#d4e2dc', marginTop: 4 }}>{demo.tip}</div>
+            </div>
+
+            <div className="help-demo-cards" key={`${activeRank}-${replayKey}`}>
+              {demo.wordIds.map((wid, idx) => (
+                <div
+                  key={`${wid}-${idx}`}
+                  className="help-card-deal"
+                  style={{ animationDelay: `${idx * 90}ms` }}
+                >
+                  <WordCard
+                    card={{ uid: `demo-${wid}`, wordId: wid, edition: idx === 0 && activeRank === 'plena' ? 'polychrome' : 'base' }}
+                    revealZh
+                    activeScore={animStep === idx + 1}
+                  />
+                </div>
+              ))}
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <div className="calc-formula" style={{ width: 220 }}>
+                <div className="pill-chips" style={{ fontSize: 18 }}>{rank.chips}</div>
+                <span className="pill-x">×</span>
+                <div className="pill-mult" style={{ fontSize: 18 }}>{rank.mult}</div>
+              </div>
+              <button className="px-btn sm gold" onClick={() => selectRank(activeRank)}>
+                重播演示
+              </button>
+            </div>
+          </div>
         </div>
 
-        <div style={{ marginTop: 12, fontSize: 12, color: '#b4bec7', lineHeight: 1.6 }}>
+        <div style={{ marginTop: 10, fontSize: 12, color: '#b4bec7', lineHeight: 1.5 }}>
           快捷键：`1-7` 选牌 · `Space/Enter` 出牌 · `D` 弃牌 · `V` 词典 · `H` 牌型 · `F8` 置顶 · `F9` 速藏 · `F11` 全屏 · `Ctrl+Alt+H` 全局老板键
         </div>
       </div>
@@ -163,6 +260,7 @@ export function RoundOverlays() {
   const blind = useGameStore((s) => s.blind);
   const ante = useGameStore((s) => s.ante);
   const openShop = useGameStore((s) => s.openShop);
+  const continueEndless = useGameStore((s) => s.continueEndless);
   const startNewRun = useGameStore((s) => s.startNewRun);
   const goTitle = useGameStore((s) => s.goTitle);
 
@@ -194,12 +292,15 @@ export function RoundOverlays() {
         <div className="px-panel modal-box" style={{ textAlign: 'center', maxWidth: 460 }}>
           <div style={{ fontSize: 34, fontWeight: 700, color: '#f5b935' }}>★ GRATULON! ★</div>
           <div style={{ fontSize: 16, margin: '8px 0 14px' }}>
-            恭喜通关 VortLudo Demo 全部 3 个 Ante！
+            恭喜通关 VortLudo 全部 8 个 Ante！
           </div>
           <div style={{ fontSize: 13, color: '#b4bec7', marginBottom: 16 }}>
-            最终盲注得分 {score} / {blind.target}。你的学习记录已自动保存到本机！
+            最终盲注得分 {score} / {blind.target}。你可以继续冲击无尽模式，或开启新牌局！
           </div>
-          <div style={{ display: 'flex', gap: 10, justifyContent: 'center' }}>
+          <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
+            <button className="px-btn gold" onClick={continueEndless}>
+              进入无尽模式 ∞
+            </button>
             <button className="px-btn green" onClick={startNewRun}>
               再来一局
             </button>

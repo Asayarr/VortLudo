@@ -33,6 +33,39 @@ export const JOKERS: JokerDef[] = [
     id: 'ks-volontulo', glyph: 'KS', name: 'KS-Volontulo', zh: 'KS 志愿者', rarity: 'rare', price: 8,
     desc: '「社交旅行」主题的词卡额外触发 1 次。感谢每一位大会志愿者！',
   },
+  // === Phase 2 新增 8 张词缀小丑 ===
+  {
+    id: 'eg', glyph: '-eg-', name: 'Ega Forto', zh: '放大器', rarity: 'rare', price: 7,
+    desc: '每张全息或多彩词卡触发时 额外 ×1.5 倍率',
+  },
+  {
+    id: 'et', glyph: '-et-', name: 'Eta Juvelo', zh: '微雕', rarity: 'common', price: 4,
+    desc: '打出单牌（Unuopa Vorto）时 +40 筹码、+4 倍率',
+  },
+  {
+    id: 'gis', glyph: 'ĝis-', name: 'Ĝis la Fino', zh: '背水一战', rarity: 'uncommon', price: 5,
+    desc: '本盲注最后一手出牌时 +60 筹码、+6 倍率',
+  },
+  {
+    id: 'ci', glyph: 'ĉi-', name: 'Ĉio-Stelo', zh: '全能星', rarity: 'rare', price: 8,
+    desc: '打出「四性全明星」时 倍率 ×2.5',
+  },
+  {
+    id: 'ist', glyph: '-ist-', name: 'Fakulo', zh: '词学专家', rarity: 'uncommon', price: 6,
+    desc: '词典中每熟记 5 个单词，所有出牌永久 +1 倍率（成长型）',
+  },
+  {
+    id: 'il', glyph: '-il-', name: 'Ilaro', zh: '工具箱', rarity: 'common', price: 4,
+    desc: '本盲注每弃过 1 次牌，本手出牌 +20 筹码',
+  },
+  {
+    id: 'vortaro-mastro', glyph: 'V!', name: 'Vortaro-Mastro', zh: '词典大师', rarity: 'uncommon', price: 6,
+    desc: '本手所有词卡全部答对（且至少 2 张）时 倍率 ×1.5',
+  },
+  {
+    id: 'senfina-scio', glyph: '∞', name: 'Senfina Scio', zh: '无尽求知', rarity: 'rare', price: 7,
+    desc: '本局每购买 1 个词书补充包，所有出牌永久 +2 倍率（成长型）',
+  },
 ];
 
 export const JOKER_BY_ID: Record<JokerId, JokerDef> = Object.fromEntries(JOKERS.map((j) => [j.id, j])) as Record<
