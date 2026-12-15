@@ -3,6 +3,7 @@ import { useGameStore, type Phase } from './engine/runStore';
 import { desktop } from './platform/desktop';
 import type { Palette } from './components/Backdrop';
 import { bgm, type BgmMood } from './audio/bgm';
+import { warmupEsperantoSpeech } from './audio/eoSpeech';
 
 export function BackdropPalette(phase: Phase, blindKind: 'small' | 'big' | 'boss'): Palette {
   if (phase === 'title') return 'title';
@@ -18,10 +19,11 @@ export function useGameEffects() {
   const phase = useGameStore((s) => s.phase);
   const blindKind = useGameStore((s) => s.blind.kind);
 
-  // 应用启动即自动播放 BGM，并在任意首次交互时兜底唤醒 AudioContext
+  // 应用启动即自动播放 BGM，空闲预热离线世界语发音引擎
   useEffect(() => {
     void init().then(() => {
       bgm.start();
+      setTimeout(() => warmupEsperantoSpeech(), 800);
     });
     const unlock = () => {
       bgm.start();

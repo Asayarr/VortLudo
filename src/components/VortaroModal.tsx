@@ -2,7 +2,9 @@ import { useMemo, useState } from 'react';
 import { ALL_THEMES, THEME_ZH, getAllVocab } from '@/data/vocab';
 import { JOKERS } from '@/data/jokers';
 import { SUITS, labelParts, normalizeEsperanto } from '@/engine/morphology';
+import { analyzePhonetics } from '@/engine/phonetics';
 import { masteryOf } from '@/engine/srs';
+import { speakEsperanto } from '@/audio/eoSpeech';
 import { useGameStore } from '@/engine/runStore';
 import type { PartOfSpeech, Theme } from '@/types/game';
 import { PixelIcon } from './PixelIcon';
@@ -128,6 +130,7 @@ export function VortaroModal() {
                 const suit = SUITS[w.pos];
                 const rec = srs[w.id];
                 const m = masteryOf(rec);
+                const phon = analyzePhonetics(w.eo);
                 const badge = m === 'konata' ? '已熟记' : rec && rec.lapses > 0 ? `错 ${rec.lapses} 次` : m === 'lernata' ? '学习中' : '新词';
                 return (
                   <div key={w.id} className="vortaro-item">
@@ -155,12 +158,23 @@ export function VortaroModal() {
                             </span>
                           ))}
                         </span>
-                        <span style={{ fontSize: 11, color: rec && rec.lapses > 0 ? '#ff7a78' : '#7dd89b', flexShrink: 0 }}>
-                          {badge}
-                        </span>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
+                          <button
+                            className="joker-mini-btn"
+                            onClick={() => void speakEsperanto(w.eo)}
+                            title={`离线朗读 ${w.eo} (${phon.ipa})`}
+                          >
+                            读
+                          </button>
+                          <span style={{ fontSize: 11, color: rec && rec.lapses > 0 ? '#ff7a78' : '#7dd89b' }}>
+                            {badge}
+                          </span>
+                        </div>
                       </div>
                       <div style={{ fontSize: 13, color: '#f5b935' }}>
-                        {w.zh} <span style={{ fontSize: 11, color: '#8c9ba8' }}>· {w.custom ? '自定义' : THEME_ZH[w.theme]}</span>
+                        {w.zh}{' '}
+                        <span style={{ fontSize: 10, color: '#8ecbe8' }}>{phon.display}</span>{' '}
+                        <span style={{ fontSize: 10, color: '#8c9ba8' }}>· {w.custom ? '自定义' : THEME_ZH[w.theme]}</span>
                       </div>
                       <div style={{ fontSize: 11, color: '#b4bec7', lineHeight: 1.35 }}>
                         {w.exEo} — {w.exZh}

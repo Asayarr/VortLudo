@@ -4,6 +4,7 @@ import type {
   CardEdition,
   CardInstance,
   ConsumableId,
+  HandRankId,
   JokerId,
   QuizMode,
   QuizQuestion,
@@ -11,11 +12,14 @@ import type {
   ScoreResult,
   ScoreStep,
   Settings,
+  SkipTagId,
   Theme,
 } from '@/types/game';
 import { getAllVocab, getWord, registerCustomWords } from '@/data/vocab';
 import { JOKER_BY_ID, JOKERS, MAX_JOKERS } from '@/data/jokers';
 import { CONSUMABLE_BY_ID, CONSUMABLES, MAX_CONSUMABLES } from '@/data/consumables';
+import { defaultHandLevels, PLANET_BY_RANK, PLANETS } from '@/data/planets';
+import { SKIP_TAG_BY_ID, SKIP_TAGS } from '@/data/tags';
 import {
   DISCARDS_PER_BLIND,
   HANDS_PER_BLIND,
@@ -26,7 +30,7 @@ import {
   interestFor,
 } from './blinds';
 import { drawCards, shuffle } from './deck';
-import { MAX_PLAY } from './evaluateHand';
+import { MAX_PLAY, RANK_ORDER } from './evaluateHand';
 import { generateQuestion } from './quiz';
 import { defaultSave, parseSave } from './saveSchema';
 import { scoreHand, type PlayedCard } from './scoring';
@@ -35,8 +39,18 @@ import { parseCustomVocabJson, type ImportResult } from './customVocab';
 import { loadSaveRaw, writeSaveRaw } from '@/platform/desktop';
 import { setAudio, sfx } from '@/audio/sfx';
 import { bgm } from '@/audio/bgm';
+import { setSpeechAudio } from '@/audio/eoSpeech';
 
-export type Phase = 'title' | 'play' | 'quiz' | 'scoring' | 'round_clear' | 'shop' | 'victory' | 'gameover';
+export type Phase =
+  | 'title'
+  | 'blind_select'
+  | 'play'
+  | 'quiz'
+  | 'scoring'
+  | 'round_clear'
+  | 'shop'
+  | 'victory'
+  | 'gameover';
 
 export interface ShopJokerOffer {
   id: JokerId;
@@ -48,12 +62,19 @@ export interface ShopConsumableOffer {
   sold: boolean;
 }
 
+export interface ShopPlanetOffer {
+  id: HandRankId;
+  sold: boolean;
+}
+
 export interface ShopState {
   jokers: ShopJokerOffer[];
   consumables: ShopConsumableOffer[];
+  planets: ShopPlanetOffer[];
   packChoices: CardInstance[];
   packBought: boolean;
   rerollCost: number;
+  halfPrice: boolean;
 }
 
 export interface QuizState {
@@ -94,6 +115,11 @@ interface GameStore {
   blindIndex: number;
   blind: BlindDef;
   endless: boolean;
+  skipTags: [SkipTagId, SkipTagId];
+  skippedIndices: number[];
+  shopHalfPrice: boolean;
+  bossWeakened: boolean;
+  handLevels: Record<HandRankId, number>;
   score: number;
   handsLeft: number;
   discardsLeft: number;
@@ -127,6 +153,8 @@ interface GameStore {
   toggleSort: () => void;
 
   startNewRun: () => void;
+  startCurrentBlind: () => void;
+  skipCurrentBlind: () => void;
   continueEndless: () => void;
   goTitle: () => void;
   toggleSelect: (uid: string) => void;
@@ -143,6 +171,7 @@ interface GameStore {
   moveJoker: (slotIdx: number, dir: -1 | 1) => void;
   buyConsumable: (offerIdx: number) => void;
   useConsumable: (slotIdx: number) => void;
+  buyPlanet: (offerIdx: number) => void;
   pickPackCard: (uid: string) => void;
   rerollShop: () => void;
   nextBlind: () => void;
@@ -150,6 +179,15 @@ interface GameStore {
 
 let uidCounter = 1;
 const nextUid = () => `c_${uidCounter++}`;
+
+export function shopPrice(base: number, halfPrice: boolean): number {
+  return halfPrice ? Math.max(1, Math.floor(base / 2)) : base;
+}
+
+function rollSkipTags(): [SkipTagId, SkipTagId] {
+  const picked = shuffle(SKIP_TAGS, Math.random);
+  return [picked[0].id, picked[1].id];
+}
 
 function buildStarterDeck(enabledThemes: Theme[]): CardInstance[] {
   const all = getAllVocab();
@@ -168,7 +206,6 @@ function buildStarterDeck(enabledThemes: Theme[]): CardInstance[] {
     ...shuffle(byPos.verb, Math.random).slice(0, 8),
     ...shuffle(byPos.adv, Math.random).slice(0, 6),
   ];
-  // 补齐到 32 张
   const used = new Set(chosen.map((w) => w.id));
   for (const w of shuffle(source, Math.random)) {
     if (chosen.length >= 32) break;
@@ -198,7 +235,7 @@ function sortHandCards(cards: CardInstance[], mode: 'pos' | 'theme'): CardInstan
   });
 }
 
-function buildShop(ownedJokers: JokerId[], deck: CardInstance[], enabledThemes: Theme[]): ShopState {
+function buildShop(ownedJokers: JokerId[], deck: CardInstance[], enabledThemes: Theme[], halfPrice: boolean): ShopState {
   const pool = shuffle(
     JOKERS.filter((j) => !ownedJokers.includes(j.id)),
     Math.random,
@@ -207,6 +244,9 @@ function buildShop(ownedJokers: JokerId[], deck: CardInstance[], enabledThemes: 
   const consumables: ShopConsumableOffer[] = shuffle(CONSUMABLES, Math.random)
     .slice(0, 2)
     .map((c) => ({ id: c.id, sold: false }));
+  const planets: ShopPlanetOffer[] = shuffle(PLANETS, Math.random)
+    .slice(0, 2)
+    .map((p) => ({ id: p.id, sold: false }));
 
   const ownedIds = new Set(deck.map((c) => c.wordId));
   const themeSet = new Set(enabledThemes);
@@ -219,6 +259,7 @@ function buildShop(ownedJokers: JokerId[], deck: CardInstance[], enabledThemes: 
   return {
     jokers,
     consumables,
+    planets,
     packChoices: packWords.map((w, idx) => ({
       uid: nextUid(),
       wordId: w.id,
@@ -226,6 +267,7 @@ function buildShop(ownedJokers: JokerId[], deck: CardInstance[], enabledThemes: 
     })),
     packBought: false,
     rerollCost: 3,
+    halfPrice,
   };
 }
 
@@ -236,8 +278,19 @@ export const useGameStore = create<GameStore>((set, get) => {
     void writeSaveRaw(JSON.stringify(save));
   };
 
-  const setupBlind = (ante: number, blindIndex: number, deck: CardInstance[], save: SaveData, sortMode: 'pos' | 'theme') => {
-    const blind = getBlind(ante, blindIndex);
+  const setupBlindPlay = (
+    ante: number,
+    blindIndex: number,
+    deck: CardInstance[],
+    save: SaveData,
+    sortMode: 'pos' | 'theme',
+    bossWeakened: boolean,
+  ) => {
+    const rawBlind = getBlind(ante, blindIndex);
+    const blind: BlindDef =
+      rawBlind.kind === 'boss' && bossWeakened
+        ? { ...rawBlind, target: Math.round(rawBlind.target * 0.75) }
+        : rawBlind;
     const now = Date.now();
     const weightOf = (c: CardInstance) => drawWeight(save.srs[c.wordId], now);
     const drawn = drawCards({ draw: shuffle(deck, Math.random), discard: [] }, HAND_SIZE, weightOf, Math.random);
@@ -271,6 +324,11 @@ export const useGameStore = create<GameStore>((set, get) => {
     blindIndex: 0,
     blind: getBlind(1, 0),
     endless: false,
+    skipTags: rollSkipTags(),
+    skippedIndices: [],
+    shopHalfPrice: false,
+    bossWeakened: false,
+    handLevels: defaultHandLevels(),
     score: 0,
     handsLeft: HANDS_PER_BLIND,
     discardsLeft: DISCARDS_PER_BLIND,
@@ -299,6 +357,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       const save = parseSave(raw);
       registerCustomWords(save.customWords);
       setAudio(save.settings.volume, save.settings.muted);
+      setSpeechAudio(save.settings.volume, save.settings.muted);
       bgm.configure(save.settings.bgmVolume, save.settings.bgmMuted, save.settings.muted);
       set({ save, hydrated: true });
     },
@@ -311,7 +370,7 @@ export const useGameStore = create<GameStore>((set, get) => {
     showToast(msg) {
       if (toastTimer) clearTimeout(toastTimer);
       set({ toast: msg });
-      toastTimer = setTimeout(() => set({ toast: null }), 2600);
+      toastTimer = setTimeout(() => set({ toast: null }), 2800);
     },
 
     setAlwaysOnTop(alwaysOnTop) {
@@ -322,6 +381,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       const prev = get().save;
       const nextSettings = { ...prev.settings, ...patch };
       setAudio(nextSettings.volume, nextSettings.muted);
+      setSpeechAudio(nextSettings.volume, nextSettings.muted);
       bgm.configure(nextSettings.bgmVolume, nextSettings.bgmMuted, nextSettings.muted);
       const nextSave: SaveData = { ...prev, settings: nextSettings };
       set({ save: nextSave });
@@ -371,18 +431,117 @@ export const useGameStore = create<GameStore>((set, get) => {
         stats: { ...prevSave.stats, runs: prevSave.stats.runs + 1 },
       };
       persist(save);
-      const blindState = setupBlind(1, 0, deck, save, get().sortMode);
       set({
         save,
         deck,
+        drawPile: deck,
+        discardPile: [],
+        hand: [],
+        selected: [],
+        ante: 1,
+        blindIndex: 0,
+        blind: getBlind(1, 0),
+        skipTags: rollSkipTags(),
+        skippedIndices: [],
+        shopHalfPrice: false,
+        bossWeakened: false,
+        handLevels: defaultHandLevels(),
+        score: 0,
+        handsLeft: HANDS_PER_BLIND,
+        discardsLeft: DISCARDS_PER_BLIND,
+        handsPlayedThisBlind: 0,
+        discardsUsedThisBlind: 0,
         money: START_MONEY,
         jokers: [],
         consumables: [],
         packsBought: 0,
         endless: false,
+        quiz: null,
+        playback: null,
+        roundSummary: null,
+        shop: null,
         modal: 'none',
-        ...blindState,
+        phase: 'blind_select',
       });
+    },
+
+    startCurrentBlind() {
+      const s = get();
+      if (s.phase !== 'blind_select') return;
+      sfx.deal();
+      set(setupBlindPlay(s.ante, s.blindIndex, s.deck, s.save, s.sortMode, s.bossWeakened));
+    },
+
+    skipCurrentBlind() {
+      const s = get();
+      if (s.phase !== 'blind_select' || s.blindIndex >= 2) return;
+      const tagId = s.skipTags[s.blindIndex];
+      const tag = SKIP_TAG_BY_ID[tagId];
+      let money = s.money;
+      let jokers = s.jokers;
+      let deck = s.deck;
+      let handLevels = s.handLevels;
+      let shopHalfPrice = s.shopHalfPrice;
+      let bossWeakened = s.bossWeakened;
+      let save = s.save;
+      let msg = `跳过盲注！触发「${tag.zh}」`;
+
+      if (tagId === 'ora-sako') {
+        money += 12;
+        msg = '钱袋签生效：获得 +$12！';
+      } else if (tagId === 'duona-butiko') {
+        shopHalfPrice = true;
+        msg = '半价签生效：下一次进商店全部商品半价！';
+      } else if (tagId === 'boss-malfortigo') {
+        bossWeakened = true;
+        msg = '削弱 Boss 签生效：本 Ante Boss 目标分降低 25%！';
+      } else if (tagId === 'rara-jokero') {
+        const pool = shuffle(
+          JOKERS.filter((j) => !jokers.includes(j.id)),
+          Math.random,
+        );
+        const preferred = pool.find((j) => j.rarity === 'rare') ?? pool[0];
+        if (preferred && jokers.length < MAX_JOKERS) {
+          jokers = [...jokers, preferred.id];
+          if (!save.seenJokers.includes(preferred.id)) {
+            save = { ...save, seenJokers: [...save.seenJokers, preferred.id] };
+            persist(save);
+          }
+          msg = `稀有小丑签生效：免费获得「${preferred.zh}」(${preferred.glyph})！`;
+        } else {
+          money += 8;
+          msg = '小丑槽已满，稀有小丑签折现为 +$8！';
+        }
+      } else if (tagId === 'holograma-beno') {
+        const targets = shuffle(
+          deck.filter((c) => c.edition === 'base'),
+          Math.random,
+        ).slice(0, 2);
+        const idSet = new Set(targets.map((c) => c.uid));
+        deck = deck.map((c) => (idSet.has(c.uid) ? { ...c, edition: 'holo' } : c));
+        msg = `全息祝福签生效：${targets.map((c) => getWord(c.wordId).eo).join('、') || '词卡'} 升级为全息！`;
+      } else if (tagId === 'planeda-pako') {
+        const picks = shuffle(RANK_ORDER, Math.random).slice(0, 2);
+        handLevels = { ...handLevels };
+        for (const r of picks) handLevels[r] = (handLevels[r] ?? 1) + 1;
+        msg = `星图签生效：${picks.map((r) => PLANET_BY_RANK[r].zhName.split(' · ')[1]).join('、')} 升 1 级！`;
+      }
+
+      sfx.clear();
+      const nextIdx = s.blindIndex + 1;
+      set({
+        save,
+        money,
+        jokers,
+        deck,
+        handLevels,
+        shopHalfPrice,
+        bossWeakened,
+        blindIndex: nextIdx,
+        blind: getBlind(s.ante, nextIdx),
+        skippedIndices: [...s.skippedIndices, s.blindIndex],
+      });
+      s.showToast(msg);
     },
 
     continueEndless() {
@@ -391,7 +550,8 @@ export const useGameStore = create<GameStore>((set, get) => {
       set({
         endless: true,
         phase: 'shop',
-        shop: buildShop(s.jokers, s.deck, s.save.enabledThemes),
+        shop: buildShop(s.jokers, s.deck, s.save.enabledThemes, s.shopHalfPrice),
+        shopHalfPrice: false,
         roundSummary: null,
       });
     },
@@ -461,11 +621,23 @@ export const useGameStore = create<GameStore>((set, get) => {
       const isRapida = s.blind.boss === 'rapida';
       const isNebulo = s.blind.boss === 'nebulo';
       const pool = getAllVocab();
+
       const questions = played.map((c, idx) => {
-        const mode: QuizMode = isMuta ? 'zh2eo' : idx % 2 === 1 && s.ante >= 2 ? 'zh2eo' : 'eo2zh';
-        const q = generateQuestion(c.uid, getWord(c.wordId), pool, mode, Math.random, isRapida ? 6000 : 0);
+        const w = getWord(c.wordId);
+        let mode: QuizMode;
+        if (isMuta) {
+          mode = 'zh2eo';
+        } else {
+          const r = Math.random();
+          if (w.parts.length >= 3 && r < 0.36) mode = 'affix';
+          else if (r < 0.6) mode = 'tf';
+          else if (idx % 2 === 1 && s.ante >= 2) mode = 'zh2eo';
+          else mode = 'eo2zh';
+        }
+        const q = generateQuestion(c.uid, w, pool, mode, Math.random, isRapida ? 6000 : 0);
         return isNebulo ? { ...q, hideIcon: true } : q;
       });
+
       set({
         phase: 'quiz',
         quiz: {
@@ -547,6 +719,7 @@ export const useGameStore = create<GameStore>((set, get) => {
         discardsUsedThisBlind: s.discardsUsedThisBlind,
         masteredCount,
         packsBought: s.packsBought,
+        handLevels: s.handLevels,
       });
 
       const first = result.steps[0];
@@ -709,7 +882,8 @@ export const useGameStore = create<GameStore>((set, get) => {
       const s = get();
       set({
         phase: 'shop',
-        shop: buildShop(s.jokers, s.deck, s.save.enabledThemes),
+        shop: buildShop(s.jokers, s.deck, s.save.enabledThemes, s.shopHalfPrice),
+        shopHalfPrice: false,
         roundSummary: null,
       });
     },
@@ -720,11 +894,12 @@ export const useGameStore = create<GameStore>((set, get) => {
       const offer = s.shop.jokers[offerIdx];
       if (!offer || offer.sold) return;
       const def = JOKER_BY_ID[offer.id];
+      const cost = shopPrice(def.price, s.shop.halfPrice);
       if (s.jokers.length >= MAX_JOKERS) {
         s.showToast(`小丑槽已满（最多 ${MAX_JOKERS} 张）`);
         return;
       }
-      if (s.money < def.price) {
+      if (s.money < cost) {
         s.showToast('金币不足');
         return;
       }
@@ -738,7 +913,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       }
       set({
         save,
-        money: s.money - def.price,
+        money: s.money - cost,
         jokers: nextJokers,
         shop: { ...s.shop, jokers: nextShopOffers },
       });
@@ -773,23 +948,48 @@ export const useGameStore = create<GameStore>((set, get) => {
       const offer = s.shop.consumables[offerIdx];
       if (!offer || offer.sold) return;
       const def = CONSUMABLE_BY_ID[offer.id];
+      const cost = shopPrice(def.price, s.shop.halfPrice);
       if (s.consumables.length >= MAX_CONSUMABLES) {
         s.showToast(`卷轴槽已满（最多 ${MAX_CONSUMABLES} 张）`);
         return;
       }
-      if (s.money < def.price) {
+      if (s.money < cost) {
         s.showToast('金币不足');
         return;
       }
       sfx.coin();
       set({
-        money: s.money - def.price,
+        money: s.money - cost,
         consumables: [...s.consumables, offer.id],
         shop: {
           ...s.shop,
           consumables: s.shop.consumables.map((o, i) => (i === offerIdx ? { ...o, sold: true } : o)),
         },
       });
+    },
+
+    buyPlanet(offerIdx) {
+      const s = get();
+      if (!s.shop) return;
+      const offer = s.shop.planets[offerIdx];
+      if (!offer || offer.sold) return;
+      const p = PLANET_BY_RANK[offer.id];
+      const cost = shopPrice(p.price, s.shop.halfPrice);
+      if (s.money < cost) {
+        s.showToast('金币不足');
+        return;
+      }
+      sfx.clear();
+      const nextLv = (s.handLevels[offer.id] ?? 1) + 1;
+      set({
+        money: s.money - cost,
+        handLevels: { ...s.handLevels, [offer.id]: nextLv },
+        shop: {
+          ...s.shop,
+          planets: s.shop.planets.map((o, i) => (i === offerIdx ? { ...o, sold: true } : o)),
+        },
+      });
+      s.showToast(`${p.zhName} 升至 Lv.${nextLv}（+${p.addChips} 筹码 / +${p.addMult} 倍率）！`);
     },
 
     useConsumable(slotIdx) {
@@ -844,15 +1044,16 @@ export const useGameStore = create<GameStore>((set, get) => {
     pickPackCard(uid) {
       const s = get();
       if (!s.shop || s.shop.packBought) return;
-      if (s.money < 3) {
-        s.showToast('开词书卡包需要 $3');
+      const cost = shopPrice(3, s.shop.halfPrice);
+      if (s.money < cost) {
+        s.showToast(`开词书卡包需要 $${cost}`);
         return;
       }
       const chosen = s.shop.packChoices.find((c) => c.uid === uid);
       if (!chosen) return;
       sfx.coin();
       set({
-        money: s.money - 3,
+        money: s.money - cost,
         deck: [...s.deck, chosen],
         packsBought: s.packsBought + 1,
         shop: { ...s.shop, packBought: true },
@@ -868,7 +1069,7 @@ export const useGameStore = create<GameStore>((set, get) => {
         return;
       }
       sfx.deal();
-      const fresh = buildShop(s.jokers, s.deck, s.save.enabledThemes);
+      const fresh = buildShop(s.jokers, s.deck, s.save.enabledThemes, s.shop.halfPrice);
       set({
         money: s.money - s.shop.rerollCost,
         shop: { ...fresh, rerollCost: s.shop.rerollCost + 1 },
@@ -876,15 +1077,30 @@ export const useGameStore = create<GameStore>((set, get) => {
     },
 
     nextBlind() {
-      sfx.deal();
+      sfx.click();
       const s = get();
       let ante = s.ante;
       let blindIndex = s.blindIndex + 1;
+      let skipTags = s.skipTags;
+      let skippedIndices = s.skippedIndices;
+      let bossWeakened = s.bossWeakened;
       if (blindIndex > 2) {
         ante += 1;
         blindIndex = 0;
+        skipTags = rollSkipTags();
+        skippedIndices = [];
+        bossWeakened = false;
       }
-      set(setupBlind(ante, blindIndex, s.deck, s.save, s.sortMode));
+      set({
+        ante,
+        blindIndex,
+        blind: getBlind(ante, blindIndex),
+        skipTags,
+        skippedIndices,
+        bossWeakened,
+        shop: null,
+        phase: 'blind_select',
+      });
     },
   };
 });

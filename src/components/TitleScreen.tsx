@@ -1,5 +1,6 @@
 import { useGameStore } from '@/engine/runStore';
 import { ALL_THEMES, THEME_ZH } from '@/data/vocab';
+import { tr } from '@/i18n/strings';
 import { WordCard } from './WordCard';
 import { ZamenhofCompanion } from './ZamenhofCompanion';
 
@@ -14,6 +15,7 @@ export function TitleScreen() {
   const startNewRun = useGameStore((s) => s.startNewRun);
   const setModal = useGameStore((s) => s.setModal);
   const stats = useGameStore((s) => s.save.stats);
+  const lang = useGameStore((s) => s.save.settings.lang);
   const enabledThemes = useGameStore((s) => s.save.enabledThemes);
   const toggleTheme = useGameStore((s) => s.toggleTheme);
 
@@ -22,7 +24,7 @@ export function TitleScreen() {
       <ZamenhofCompanion />
       <div>
         <h1 className="title-logo">VORTLUDO</h1>
-        <div className="title-sub">ESPERANTA KARTO-LUDO · 世界语小丑牌</div>
+        <div className="title-sub">{tr(lang, 'brandSub')}</div>
       </div>
 
       <div className="title-cards-preview">
@@ -39,18 +41,20 @@ export function TitleScreen() {
 
       <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', justifyContent: 'center' }}>
         <button className="px-btn green" style={{ fontSize: 20, padding: '12px 32px' }} onClick={startNewRun}>
-          开始新牌局 (EKI!)
+          {tr(lang, 'startRun')}
         </button>
         <button className="px-btn blue" onClick={() => setModal('vortaro')}>
-          词典图鉴
+          {tr(lang, 'vortaro')}
         </button>
         <button className="px-btn" onClick={() => setModal('help')}>
-          牌型演示
+          {tr(lang, 'handDemo')}
         </button>
       </div>
 
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'center', maxWidth: 640 }}>
-        <span style={{ fontSize: 12, color: '#b4bec7', alignSelf: 'center', marginRight: 4 }}>启用的主题卡包：</span>
+        <span style={{ fontSize: 12, color: '#b4bec7', alignSelf: 'center', marginRight: 4 }}>
+          {tr(lang, 'enabledThemes')}
+        </span>
         {ALL_THEMES.map((t) => {
           const on = enabledThemes.includes(t);
           return (

@@ -138,13 +138,32 @@ export interface ScoreResult {
   money: number;
 }
 
-export type QuizMode = 'eo2zh' | 'zh2eo';
+export type SkipTagId =
+  | 'rara-jokero'
+  | 'ora-sako'
+  | 'duona-butiko'
+  | 'holograma-beno'
+  | 'planeda-pako'
+  | 'boss-malfortigo';
+
+export interface SkipTagDef {
+  id: SkipTagId;
+  glyph: string;
+  eo: string;
+  zh: string;
+  desc: string;
+}
+
+export type Lang = 'zh' | 'eo';
+
+export type QuizMode = 'eo2zh' | 'zh2eo' | 'affix' | 'tf';
 
 export interface QuizQuestion {
   uid: string;
   wordId: string;
   mode: QuizMode;
   prompt: string;
+  subPrompt?: string;
   options: string[];
   correctIndex: number;
   timeLimitMs: number;
@@ -158,6 +177,8 @@ export interface Settings {
   muted: boolean;
   bgmVolume: number;
   bgmMuted: boolean;
+  lang: Lang;
+  autoSpeak: boolean;
 }
 
 export interface SaveStats {

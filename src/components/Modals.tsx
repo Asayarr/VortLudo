@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { HAND_RANKS, RANK_ORDER } from '@/engine/evaluateHand';
+import { RANK_ORDER } from '@/engine/evaluateHand';
+import { getLeveledRank } from '@/data/planets';
 import { SUITS } from '@/engine/morphology';
 import { useGameStore } from '@/engine/runStore';
 import type { HandRankId } from '@/types/game';
@@ -52,12 +53,13 @@ const RANK_DEMOS: Record<HandRankId, { wordIds: string[]; tip: string }> = {
 export function HelpModal() {
   const modal = useGameStore((s) => s.modal);
   const setModal = useGameStore((s) => s.setModal);
+  const handLevels = useGameStore((s) => s.handLevels);
   const [activeRank, setActiveRank] = useState<HandRankId>('radika4');
   const [animStep, setAnimStep] = useState(0);
   const [replayKey, setReplayKey] = useState(0);
 
   const demo = RANK_DEMOS[activeRank];
-  const rank = HAND_RANKS[activeRank];
+  const rank = getLeveledRank(activeRank, handLevels[activeRank] ?? 1);
 
   useEffect(() => {
     if (modal !== 'help') return;
@@ -118,7 +120,7 @@ export function HelpModal() {
         <div className="help-layout">
           <div style={{ display: 'flex', flexDirection: 'column', gap: 5, maxHeight: 370, overflowY: 'auto', paddingRight: 4 }}>
             {RANK_ORDER.map((id, idx) => {
-              const r = HAND_RANKS[id];
+              const r = getLeveledRank(id, handLevels[id] ?? 1);
               return (
                 <button
                   key={id}
@@ -131,6 +133,11 @@ export function HelpModal() {
                         {idx + 1}.
                       </span>
                       {r.zh}
+                      {r.level > 1 && (
+                        <span className="num" style={{ color: '#67c8ff', fontSize: 11, marginLeft: 5 }}>
+                          Lv.{r.level}
+                        </span>
+                      )}
                     </div>
                     <div style={{ fontSize: 10, color: '#9eb0c0' }}>{r.name}</div>
                   </div>
@@ -225,6 +232,23 @@ export function SettingsModal() {
               checked={settings.lowPower}
               onChange={(e) => updateSettings({ lowPower: e.target.checked })}
             />
+          </label>
+          <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span>答题时自动离线朗读世界语（eSpeak 电子合成音）</span>
+            <input
+              type="checkbox"
+              checked={settings.autoSpeak}
+              onChange={(e) => updateSettings({ autoSpeak: e.target.checked })}
+            />
+          </label>
+          <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span>界面语言（简体中文 / Esperanto）</span>
+            <button
+              className="px-btn sm blue"
+              onClick={() => updateSettings({ lang: settings.lang === 'zh' ? 'eo' : 'zh' })}
+            >
+              {settings.lang === 'zh' ? '当前：简体中文（切 EO）' : 'Nune: Esperanto (al 中文)'}
+            </button>
           </label>
           <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <span>全部静音</span>

@@ -165,6 +165,9 @@ export function ZamenhofCompanion({ compact = false }: { compact?: boolean }) {
     if (phase === 'gameover') {
       return { mood: 'oops', line: 'Ne rezignu! 错词已经记进复习池，再战一局！' };
     }
+    if (phase === 'blind_select') {
+      return { mood: 'thinking', line: '看清右侧 Boss 规则！要稳扎稳打还是跳过小盲注拿强力标签？' };
+    }
     if (phase === 'round_clear') {
       return { mood: 'happy', line: 'Bonege! 漂亮通关，去商店挑张词缀小丑吧！' };
     }

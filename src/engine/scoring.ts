@@ -1,5 +1,6 @@
-import type { CardInstance, JokerId, ScoreResult, ScoreStep, ScoreTone, WordEntry } from '@/types/game';
+import type { CardInstance, HandRankId, JokerId, ScoreResult, ScoreStep, ScoreTone, WordEntry } from '@/types/game';
 import { evaluateHand, hasAntonymPair } from './evaluateHand';
+import { getLeveledRank } from '@/data/planets';
 
 export interface PlayedCard {
   card: CardInstance;
@@ -22,6 +23,8 @@ export interface ScoreParams {
   masteredCount?: number;
   /** 本局已购买词书补充包次数 */
   packsBought?: number;
+  /** 各牌型当前等级（星球牌升级） */
+  handLevels?: Partial<Record<HandRankId, number>>;
 }
 
 export function cardChips(word: WordEntry): number {
@@ -39,11 +42,13 @@ export function scoreHand({
   discardsUsedThisBlind = 0,
   masteredCount = 0,
   packsBought = 0,
+  handLevels,
 }: ScoreParams): ScoreResult {
   const steps: ScoreStep[] = [];
   const scoring = played.filter((p) => p.correct);
   const words = scoring.map((p) => p.word);
-  const rank = evaluateHand(words);
+  const rawRank = evaluateHand(words);
+  const rank = rawRank ? getLeveledRank(rawRank.id, handLevels?.[rawRank.id] ?? 1) : null;
   const has = (id: JokerId) => jokers.includes(id);
 
   let chips = rank ? rank.chips : 0;
@@ -51,7 +56,7 @@ export function scoreHand({
   let money = 0;
   const push = (s: Omit<ScoreStep, 'chips' | 'mult'>) => steps.push({ ...s, chips, mult });
 
-  if (rank) push({ kind: 'base', text: `${rank.zh}`, tone: 'neutral' });
+  if (rank) push({ kind: 'base', text: `${rank.zh}${rank.level > 1 ? ` Lv.${rank.level}` : ''}`, tone: 'neutral' });
 
   let firstScoringSeen = false;
   for (const p of played) {

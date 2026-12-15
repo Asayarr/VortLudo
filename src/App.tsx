@@ -8,9 +8,11 @@ import { JokerBar } from './components/JokerBar';
 import { WordCard } from './components/WordCard';
 import { QuizModal } from './components/QuizModal';
 import { ShopView } from './components/ShopView';
+import { BlindSelectView } from './components/BlindSelectView';
 import { VortaroModal } from './components/VortaroModal';
 import { HelpModal, RoundOverlays, SettingsModal } from './components/Modals';
 import { useGameStore } from './engine/runStore';
+import { tr } from './i18n/strings';
 
 export function App() {
   useGameEffects();
@@ -65,6 +67,8 @@ export function App() {
 
               {phase === 'shop' ? (
                 <ShopView />
+              ) : phase === 'blind_select' ? (
+                <BlindSelectView />
               ) : (
                 <>
                   <section className="arena-center">
@@ -117,20 +121,20 @@ export function App() {
                         disabled={phase !== 'play' || selected.length === 0 || handsLeft <= 0}
                         onClick={startPlay}
                       >
-                        出牌作答 (Space)
+                        {tr(settings.lang, 'playHand')}
                       </button>
                       <button
                         className="px-btn red"
                         disabled={phase !== 'play' || selected.length === 0 || discardsLeft <= 0}
                         onClick={discardSelected}
                       >
-                        弃牌换词 (D)
+                        {tr(settings.lang, 'discard')}
                       </button>
                       <button className="px-btn sm" disabled={selected.length === 0} onClick={clearSelection}>
-                        取消选择
+                        {tr(settings.lang, 'clearSel')}
                       </button>
                       <button className="px-btn sm" onClick={toggleSort}>
-                        排序：{sortMode === 'pos' ? '按词性' : '按主题'}
+                        {sortMode === 'pos' ? tr(settings.lang, 'sortPos') : tr(settings.lang, 'sortTheme')}
                       </button>
                     </div>
                   </section>

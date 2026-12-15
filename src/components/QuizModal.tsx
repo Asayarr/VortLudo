@@ -2,15 +2,36 @@ import { useEffect, useState } from 'react';
 import { useGameStore } from '@/engine/runStore';
 import { getWord } from '@/data/vocab';
 import { SUITS, labelParts } from '@/engine/morphology';
+import { analyzePhonetics } from '@/engine/phonetics';
+import { speakEsperanto } from '@/audio/eoSpeech';
 import { PixelIcon } from './PixelIcon';
+
+const MODE_BADGE = {
+  eo2zh: '世 → 中四选一',
+  zh2eo: '中 → 世四选一',
+  affix: '构词拼装挑战',
+  tf: '真假快判 (1真 / 2假)',
+};
 
 export function QuizModal() {
   const quiz = useGameStore((s) => s.quiz);
+  const autoSpeak = useGameStore((s) => s.save.settings.autoSpeak);
   const answerQuiz = useGameStore((s) => s.answerQuiz);
   const advanceQuiz = useGameStore((s) => s.advanceQuiz);
   const [remainPct, setRemainPct] = useState(100);
 
   const q = quiz ? quiz.questions[quiz.index] : null;
+
+  // 开启自动朗读时，在显示世界语题目或揭晓答案时离线合成朗读
+  useEffect(() => {
+    if (!quiz || !q || !autoSpeak) return;
+    const word = getWord(q.wordId);
+    if (!quiz.feedback && (q.mode === 'eo2zh' || q.mode === 'tf')) {
+      void speakEsperanto(word.eo);
+    } else if (quiz.feedback && (q.mode === 'zh2eo' || q.mode === 'affix')) {
+      void speakEsperanto(word.eo);
+    }
+  }, [quiz?.index, !!quiz?.feedback, q?.wordId, q?.mode, autoSpeak]);
 
   // Boss 限时倒计时
   useEffect(() => {
@@ -29,18 +50,24 @@ export function QuizModal() {
     return () => clearInterval(id);
   }, [quiz, q, answerQuiz]);
 
-  // 答完后自动推进（答对快推进，答错多留一会儿看解析）
+  // 答完后自动推进
   useEffect(() => {
     if (!quiz || !quiz.feedback) return;
-    const ms = quiz.feedback.correct ? 520 : 1450;
+    const ms = quiz.feedback.correct ? 620 : 1650;
     const t = setTimeout(() => advanceQuiz(), ms);
     return () => clearTimeout(t);
   }, [quiz, advanceQuiz]);
 
-  // 数字键 1-4 作答，空格跳过等待
+  // 键盘作答（真假题支持 1-2，四选一支持 1-4，空格跳过等待，R 重听发音）
   useEffect(() => {
-    if (!quiz) return;
+    if (!quiz || !q) return;
     const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'r' || e.key === 'R') {
+        if (q.mode === 'eo2zh' || q.mode === 'tf' || quiz.feedback) {
+          void speakEsperanto(getWord(q.wordId).eo);
+        }
+        return;
+      }
       if (quiz.feedback) {
         if (e.key === ' ' || e.key === 'Enter') {
           e.preventDefault();
@@ -48,26 +75,31 @@ export function QuizModal() {
         }
         return;
       }
-      if (e.key >= '1' && e.key <= '4') {
+      const maxKey = q.options.length;
+      const n = Number(e.key);
+      if (n >= 1 && n <= maxKey) {
         e.preventDefault();
-        answerQuiz(Number(e.key) - 1);
+        answerQuiz(n - 1);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [quiz, answerQuiz, advanceQuiz]);
+  }, [quiz, q, answerQuiz, advanceQuiz]);
 
   if (!quiz || !q) return null;
   const word = getWord(q.wordId);
   const suit = SUITS[word.pos];
   const parts = labelParts(word.parts, word.root);
+  const phon = analyzePhonetics(word.eo);
+  const canSpeakNow = q.mode === 'eo2zh' || q.mode === 'tf' || !!quiz.feedback;
 
   return (
     <div className="modal-backdrop">
       <div className="px-panel modal-box">
-        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: '#b4bec7' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12, color: '#b4bec7' }}>
           <span>
-            出牌校验 · 第 {quiz.index + 1} / {quiz.questions.length} 张
+            出牌校验 · 第 <span className="num">{quiz.index + 1}/{quiz.questions.length}</span> 张 ·{' '}
+            <strong style={{ color: '#f5b935' }}>{MODE_BADGE[q.mode]}</strong>
           </span>
           <span style={{ color: suit.color }}>
             {suit.symbol} {suit.zh} ({suit.ending})
@@ -87,8 +119,18 @@ export function QuizModal() {
         )}
 
         <div className="quiz-prompt">{q.prompt}</div>
-        <div style={{ textAlign: 'center', fontSize: 12, color: '#b4bec7' }}>
-          {q.mode === 'eo2zh' ? '请选择正确的中文释义（键盘 1-4 快选）' : '请选择对应的世界语单词（键盘 1-4 快选）'}
+
+        <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 10, fontSize: 12, color: '#b4bec7' }}>
+          <span>{q.subPrompt}</span>
+          {canSpeakNow && (
+            <button
+              className="top-btn"
+              onClick={() => void speakEsperanto(word.eo)}
+              title="重听世界语离线合成发音 (R)"
+            >
+              读音 (R)
+            </button>
+          )}
         </div>
 
         <div className="quiz-options">
@@ -117,8 +159,13 @@ export function QuizModal() {
               border: `2px solid ${quiz.feedback.correct ? '#38c26d' : '#ff4542'}`,
             }}
           >
-            <div style={{ fontWeight: 700, fontSize: 15 }}>
-              {quiz.feedback.correct ? '答对了！(Bonege!)' : `答错了 · 正确答案：${word.eo} = ${word.zh}`}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+              <div style={{ fontWeight: 700, fontSize: 15 }}>
+                {quiz.feedback.correct ? '答对了！(Bonege!)' : `答错了 · 正确：${word.eo} = ${word.zh}`}
+              </div>
+              <span style={{ fontSize: 12, color: '#9ee7ff' }}>
+                {phon.display} · {phon.ipa}
+              </span>
             </div>
             <div style={{ fontSize: 12, color: '#d7e0e8', marginTop: 4 }}>
               构词：{parts.map((p) => p.text).join(' + ')}　|　例句：{word.exEo}（{word.exZh}）

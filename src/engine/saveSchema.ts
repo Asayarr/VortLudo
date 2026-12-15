@@ -1,4 +1,4 @@
-import type { JokerId, SaveData, Theme, WordEntry } from '@/types/game';
+import type { JokerId, Lang, SaveData, Theme, WordEntry } from '@/types/game';
 import { JOKER_BY_ID } from '@/data/jokers';
 import { ALL_THEMES } from '@/data/vocab';
 
@@ -6,7 +6,16 @@ export function defaultSave(): SaveData {
   return {
     version: 1,
     srs: {},
-    settings: { crt: true, lowPower: false, volume: 0.9, muted: false, bgmVolume: 0.75, bgmMuted: false },
+    settings: {
+      crt: true,
+      lowPower: false,
+      volume: 0.9,
+      muted: false,
+      bgmVolume: 0.75,
+      bgmMuted: false,
+      lang: 'zh',
+      autoSpeak: true,
+    },
     stats: { runs: 0, bestAnte: 0, bestHand: 0, answered: 0, correct: 0 },
     seenJokers: [],
     customWords: [],
@@ -73,6 +82,8 @@ export function parseSave(raw: string | null | undefined): SaveData {
       muted: bool(s.muted, def.settings.muted),
       bgmVolume: Math.min(1, Math.max(0, num(s.bgmVolume, def.settings.bgmVolume))),
       bgmMuted: bool(s.bgmMuted, def.settings.bgmMuted),
+      lang: (s.lang === 'eo' ? 'eo' : 'zh') as Lang,
+      autoSpeak: bool(s.autoSpeak, def.settings.autoSpeak),
     },
     stats: {
       runs: num(st.runs, 0),

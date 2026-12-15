@@ -1,5 +1,6 @@
 import { desktop, isTauri } from '@/platform/desktop';
 import { useGameStore } from '@/engine/runStore';
+import { tr } from '@/i18n/strings';
 import { sfx } from '@/audio/sfx';
 
 export function TopBar() {
@@ -8,6 +9,7 @@ export function TopBar() {
   const showToast = useGameStore((s) => s.showToast);
   const setModal = useGameStore((s) => s.setModal);
   const bgmMuted = useGameStore((s) => s.save.settings.bgmMuted);
+  const lang = useGameStore((s) => s.save.settings.lang);
   const updateSettings = useGameStore((s) => s.updateSettings);
 
   const onToggleTop = async () => {
@@ -35,9 +37,21 @@ export function TopBar() {
     <header className="topbar">
       <div className="topbar-drag" data-tauri-drag-region>
         <span className="topbar-brand">★ VORTLUDO</span>
-        <span className="topbar-hint">世界语词游 · Ctrl+Alt+H 老板键 · F8 置顶 · F11 全屏</span>
+        <span className="topbar-hint">{tr(lang, 'topbarHint')}</span>
       </div>
       <div className="topbar-actions">
+        <button
+          className="top-btn"
+          onClick={() => {
+            const next = lang === 'zh' ? 'eo' : 'zh';
+            updateSettings({ lang: next });
+            sfx.click();
+            showToast(next === 'eo' ? 'Lingvo ŝanĝita al Esperanto!' : '界面语言已切换为简体中文');
+          }}
+          title="切换界面语言（简体中文 / Esperanto）"
+        >
+          {lang === 'zh' ? '中文/EO' : 'EO/中文'}
+        </button>
         <button
           className={`top-btn ${!bgmMuted ? 'active' : ''}`}
           onClick={() => {
@@ -48,19 +62,19 @@ export function TopBar() {
           }}
           title="快速开关背景音乐"
         >
-          {bgmMuted ? '音乐:关' : '音乐:开'}
+          {bgmMuted ? tr(lang, 'musicOff') : tr(lang, 'musicOn')}
         </button>
         <button className={`top-btn ${alwaysOnTop ? 'active' : ''}`} onClick={onToggleTop} title="切换窗口置顶 (F8)">
-          {alwaysOnTop ? '已置顶' : '置顶'}
+          {alwaysOnTop ? tr(lang, 'pinOn') : tr(lang, 'pinOff')}
         </button>
         <button className="top-btn" onClick={onToggleFull} title="全屏/小窗 (F11)">
-          全屏
+          {tr(lang, 'fullscreen')}
         </button>
         <button className="top-btn" onClick={() => setModal('settings')} title="设置">
-          设置
+          {tr(lang, 'settingsBtn')}
         </button>
         <button className="top-btn" onClick={onHide} title="隐藏到托盘 (F9)">
-          藏
+          {tr(lang, 'hide')}
         </button>
         {isTauri() && (
           <>
