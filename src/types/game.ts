@@ -75,7 +75,8 @@ export type JokerId =
   | 'ist'
   | 'il'
   | 'vortaro-mastro'
-  | 'senfina-scio';
+  | 'senfina-scio'
+  | 'tabel-mastro';
 
 export interface JokerDef {
   id: JokerId;
@@ -229,4 +230,6 @@ export interface SaveData {
   customWords: WordEntry[];
   enabledThemes: Theme[];
   tutorialCompleted: boolean;
+  /** 在 45 关联词矩阵中已点亮掌握的关联词 ID */
+  correlativeMastery: string[];
 }

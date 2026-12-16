@@ -49,6 +49,7 @@ import { generateQuestion } from './quiz';
 import { defaultSave, parseSave } from './saveSchema';
 import { scoreHand, type PlayedCard } from './scoring';
 import { drawWeight, masteryOf, updateSrs } from './srs';
+import { countMasteredCorrelatives, isValidCorrelativeId } from './correlatives';
 import { parseCustomVocabJson, type ImportResult } from './customVocab';
 import { loadSaveRaw, writeSaveRaw } from '@/platform/desktop';
 import { setAudio, sfx } from '@/audio/sfx';
@@ -178,6 +179,7 @@ interface GameStore {
   updateSettings: (patch: Partial<Settings>) => void;
   toggleScoreSpeed: () => void;
   toggleTheme: (theme: Theme) => void;
+  toggleCorrelativeMastery: (id: string, forceMaster?: boolean) => void;
   importCustomWords: (rawJson: string) => ImportResult;
   toggleSort: () => void;
 
@@ -419,6 +421,23 @@ export const useGameStore = create<GameStore>((set, get) => {
       sfx.click();
       const enabledThemes = has ? prev.enabledThemes.filter((t) => t !== theme) : [...prev.enabledThemes, theme];
       const nextSave: SaveData = { ...prev, enabledThemes };
+      set({ save: nextSave });
+      persist(nextSave);
+    },
+
+    toggleCorrelativeMastery(id, forceMaster) {
+      if (!isValidCorrelativeId(id)) return;
+      const prev = get().save;
+      const has = prev.correlativeMastery.includes(id);
+      if (forceMaster && has) return;
+      const nextList = forceMaster
+        ? [...prev.correlativeMastery, id]
+        : has
+          ? prev.correlativeMastery.filter((x) => x !== id)
+          : [...prev.correlativeMastery, id];
+      if (!has) sfx.right();
+      else sfx.click();
+      const nextSave: SaveData = { ...prev, correlativeMastery: nextList };
       set({ save: nextSave });
       persist(nextSave);
     },
@@ -865,6 +884,7 @@ export const useGameStore = create<GameStore>((set, get) => {
         packsBought: s.packsBought,
         handLevels: s.handLevels,
         heldInHand: heldHand,
+        correlativeMastered: countMasteredCorrelatives(s.save.correlativeMastery),
       });
 
       const first = result.steps[0];

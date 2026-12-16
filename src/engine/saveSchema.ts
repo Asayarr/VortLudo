@@ -1,6 +1,7 @@
 import type { JokerId, Lang, SaveData, Theme, WordEntry } from '@/types/game';
 import { JOKER_BY_ID } from '@/data/jokers';
 import { ALL_THEMES } from '@/data/vocab';
+import { isValidCorrelativeId } from './correlatives';
 
 export function defaultSave(): SaveData {
   return {
@@ -23,6 +24,7 @@ export function defaultSave(): SaveData {
     customWords: [],
     enabledThemes: [...ALL_THEMES],
     tutorialCompleted: false,
+    correlativeMastery: [],
   };
 }
 
@@ -75,6 +77,10 @@ export function parseSave(raw: string | null | undefined): SaveData {
       ) as WordEntry[])
     : [];
 
+  const correlativeMastery = Array.isArray(data.correlativeMastery)
+    ? [...new Set(data.correlativeMastery.filter((id): id is string => typeof id === 'string' && isValidCorrelativeId(id)))]
+    : [];
+
   return {
     version: 1,
     srs,
@@ -101,5 +107,6 @@ export function parseSave(raw: string | null | undefined): SaveData {
     customWords,
     enabledThemes,
     tutorialCompleted: bool(data.tutorialCompleted, false),
+    correlativeMastery,
   };
 }

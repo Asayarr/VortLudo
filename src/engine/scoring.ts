@@ -27,6 +27,8 @@ export interface ScoreParams {
   handLevels?: Partial<Record<HandRankId, number>>;
   /** 本手留在手牌中未打出的词卡（用于触发钢铁卡 ×1.5） */
   heldInHand?: CardInstance[];
+  /** 在 45 关联词矩阵中已点亮的数量（用于 45 宫格大师小丑） */
+  correlativeMastered?: number;
   /** 可注入确定性随机数（用于测试玻璃碎裂与幸运卡） */
   rng?: () => number;
 }
@@ -48,6 +50,7 @@ export function scoreHand({
   packsBought = 0,
   handLevels,
   heldInHand = [],
+  correlativeMastered = 0,
   rng = Math.random,
 }: ScoreParams): ScoreResult {
   const steps: ScoreStep[] = [];
@@ -204,6 +207,13 @@ export function scoreHand({
         mult += bonus;
         tone = 'mult';
         text = `求知 +${bonus} 倍率`;
+      } else if (j === 'tabel-mastro') {
+        const bonus = Math.floor(correlativeMastered / 5) * 2;
+        if (bonus > 0) {
+          mult += bonus;
+          tone = 'mult';
+          text = `关联词 +${bonus} 倍率`;
+        }
       }
       if (tone) push({ kind: 'joker', source: 'joker', jokerId: j, text, tone });
     }

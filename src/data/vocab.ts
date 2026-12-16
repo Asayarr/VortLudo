@@ -1,5 +1,6 @@
 import type { PartOfSpeech, Theme, WordEntry } from '@/types/game';
 import { EXTRA_VOCAB } from './vocabExtra';
+import { MASTER_VOCAB } from './vocabMaster';
 
 function w(
   parts: string[],
@@ -121,7 +122,8 @@ const ADVS: WordEntry[] = [
   w(['hejm', 'e'], 'hejm', 'adv', '在家', 'Hodiaŭ mi restas hejme.', '今天我待在家。', 'house', 'vivo'),
 ];
 
-export const BUILTIN_VOCAB: WordEntry[] = [...NOUNS, ...ADJS, ...VERBS, ...ADVS, ...EXTRA_VOCAB];
+export const BASE_VOCAB: WordEntry[] = [...NOUNS, ...ADJS, ...VERBS, ...ADVS, ...EXTRA_VOCAB];
+export const BUILTIN_VOCAB: WordEntry[] = [...BASE_VOCAB, ...MASTER_VOCAB];
 export const VOCAB: WordEntry[] = BUILTIN_VOCAB;
 
 const runtimeMap: Record<string, WordEntry> = Object.fromEntries(BUILTIN_VOCAB.map((v) => [v.id, v]));

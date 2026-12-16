@@ -66,6 +66,11 @@ export const JOKERS: JokerDef[] = [
     id: 'senfina-scio', glyph: '∞', name: 'Senfina Scio', zh: '无尽求知', rarity: 'rare', price: 7,
     desc: '本局每购买 1 个词书补充包，所有出牌永久 +2 倍率（成长型）',
   },
+  // === v1.2 新增 45 关联词联动小丑 ===
+  {
+    id: 'tabel-mastro', glyph: '45★', name: 'Tabel-Mastro', zh: '45 宫格大师', rarity: 'rare', price: 6,
+    desc: '在「45 关联词矩阵」中每点亮 5 格，所有出牌永久 +2 倍率（满 45 格 +18 倍率！）',
+  },
 ];
 
 export const JOKER_BY_ID: Record<JokerId, JokerDef> = Object.fromEntries(JOKERS.map((j) => [j.id, j])) as Record<

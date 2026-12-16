@@ -1,5 +1,6 @@
 import { useGameStore } from '@/engine/runStore';
-import { ALL_THEMES, THEME_ZH } from '@/data/vocab';
+import { ALL_THEMES, THEME_ZH, getAllVocab } from '@/data/vocab';
+import { JOKERS } from '@/data/jokers';
 import { tr } from '@/i18n/strings';
 import { WordCard } from './WordCard';
 import { ZamenhofCompanion } from './ZamenhofCompanion';
@@ -77,8 +78,8 @@ export function TitleScreen() {
         })}
       </div>
 
-      <div style={{ fontSize: 12, color: '#cbd5df', maxWidth: 560, lineHeight: 1.6 }}>
-        ♠ 名词 -o · ♥ 形容词 -a · ♣ 动词 -i · ♦ 副词 -e · 245+ 词条 · 16 张词缀小丑 · Ante 1-8 + 无尽模式
+      <div style={{ fontSize: 12, color: '#cbd5df', maxWidth: 620, lineHeight: 1.6 }}>
+        ♠ 名词 -o · ♥ 形容词 -a · ♣ 动词 -i · ♦ 副词 -e · {getAllVocab().length} 词条 · {JOKERS.length} 张词缀小丑 · 45 关联词矩阵 · Ante 1-8 + 无尽
         {stats.runs > 0 && `（已游玩 ${stats.runs} 局 · 最高单手 ${stats.bestHand} 分）`}
       </div>
     </main>

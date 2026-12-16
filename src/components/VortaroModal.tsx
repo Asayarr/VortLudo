@@ -8,6 +8,8 @@ import { speakEsperanto } from '@/audio/eoSpeech';
 import { useGameStore } from '@/engine/runStore';
 import type { PartOfSpeech, Theme } from '@/types/game';
 import { PixelIcon } from './PixelIcon';
+import { RootTreeView } from './RootTreeView';
+import { CorrelativeMatrix } from './CorrelativeMatrix';
 
 const SAMPLE_JSON = `[
   { "eo": "biciklo", "zh": "自行车", "exEo": "Mi veturas per biciklo.", "exZh": "我骑自行车出行。" },
@@ -20,9 +22,11 @@ export function VortaroModal() {
   const srs = useGameStore((s) => s.save.srs);
   const seenJokers = useGameStore((s) => s.save.seenJokers);
   const customWords = useGameStore((s) => s.save.customWords);
+  const correlativeMastery = useGameStore((s) => s.save.correlativeMastery);
   const importCustomWords = useGameStore((s) => s.importCustomWords);
+  const toggleCorrelativeMastery = useGameStore((s) => s.toggleCorrelativeMastery);
 
-  const [tab, setTab] = useState<'words' | 'jokers' | 'import'>('words');
+  const [tab, setTab] = useState<'words' | 'tree' | 'correlatives' | 'jokers' | 'import'>('words');
   const [query, setQuery] = useState('');
   const [posFilter, setPosFilter] = useState<'all' | PartOfSpeech>('all');
   const [themeFilter, setThemeFilter] = useState<'all' | Theme>('all');
@@ -70,9 +74,15 @@ export function VortaroModal() {
               已熟记 {masteredCount}/{allVocab.length} 词 · 错题池 {wrongCount} 词（支持 x-法搜索，如 cx → ĉ）
             </div>
           </div>
-          <div style={{ display: 'flex', gap: 6 }}>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             <button className={`px-btn sm ${tab === 'words' ? 'blue' : ''}`} onClick={() => setTab('words')}>
               词库 ({allVocab.length})
+            </button>
+            <button className={`px-btn sm ${tab === 'tree' ? 'green' : ''}`} onClick={() => setTab('tree')}>
+              词根树
+            </button>
+            <button className={`px-btn sm ${tab === 'correlatives' ? 'gold' : ''}`} onClick={() => setTab('correlatives')}>
+              45关联词 ({correlativeMastery.length}/45)
             </button>
             <button className={`px-btn sm ${tab === 'jokers' ? 'gold' : ''}`} onClick={() => setTab('jokers')}>
               小丑 ({seenJokers.length}/{JOKERS.length})
@@ -185,6 +195,18 @@ export function VortaroModal() {
               })}
             </div>
           </>
+        )}
+
+        {tab === 'tree' && (
+          <div style={{ marginTop: 12 }}>
+            <RootTreeView words={allVocab} srs={srs} />
+          </div>
+        )}
+
+        {tab === 'correlatives' && (
+          <div style={{ marginTop: 12 }}>
+            <CorrelativeMatrix mastered={correlativeMastery} onToggleMaster={toggleCorrelativeMastery} />
+          </div>
         )}
 
         {tab === 'jokers' && (
