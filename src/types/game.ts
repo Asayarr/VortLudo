@@ -3,8 +3,11 @@
 /** 世界语四大词性 = 四种花色 */
 export type PartOfSpeech = 'noun' | 'adj' | 'verb' | 'adv';
 
-/** 卡面版本（闪卡效果） */
+/** 卡面版本（闪卡镀层效果） */
 export type CardEdition = 'base' | 'foil' | 'holo' | 'polychrome';
+
+/** 卡牌材质增强（可与镀层自由叠加） */
+export type CardEnhancement = 'none' | 'glass' | 'steel' | 'gold' | 'lucky';
 
 /** 6 大词卡主题（卡包） */
 export type Theme = 'kerno' | 'socia' | 'naturo' | 'vivo' | 'penso' | 'afikso';
@@ -33,6 +36,7 @@ export interface CardInstance {
   uid: string;
   wordId: string;
   edition: CardEdition;
+  enhancement?: CardEnhancement;
 }
 
 export type HandRankId =
@@ -83,7 +87,16 @@ export interface JokerDef {
   price: number;
 }
 
-export type ConsumableId = 'folio' | 'hologramo' | 'polikromo' | 'spegulo' | 'ora-monero';
+export type ConsumableId =
+  | 'folio'
+  | 'hologramo'
+  | 'polikromo'
+  | 'spegulo'
+  | 'ora-monero'
+  | 'forvisilo'
+  | 'vitro'
+  | 'stalo'
+  | 'oro';
 
 export interface ConsumableDef {
   id: ConsumableId;
@@ -93,6 +106,20 @@ export interface ConsumableDef {
   desc: string;
   price: number;
   needsSelection: boolean;
+  /** 选中手牌数量上限（默认 1，瘦身剪刀为 2） */
+  maxSelect?: number;
+}
+
+export type BoosterPackId = 'vortpako' | 'jokerpako' | 'planedpako' | 'rulajpako';
+
+export interface BoosterPackDef {
+  id: BoosterPackId;
+  glyph: string;
+  eo: string;
+  zh: string;
+  desc: string;
+  price: number;
+  accent: string;
 }
 
 export type BossId = 'muta' | 'rapida' | 'avara' | 'nebulo' | 'muro' | 'kateno';
@@ -120,7 +147,8 @@ export interface SrsRecord {
 export type ScoreTone = 'chips' | 'mult' | 'xmult' | 'money' | 'bad' | 'neutral';
 
 export interface ScoreStep {
-  kind: 'base' | 'card' | 'edition' | 'joker' | 'fizzle';
+  kind: 'base' | 'card' | 'edition' | 'enhancement' | 'held' | 'joker' | 'shatter' | 'fizzle';
+  source?: 'played' | 'hand' | 'joker';
   uid?: string;
   jokerId?: JokerId;
   text: string;
@@ -136,6 +164,7 @@ export interface ScoreResult {
   mult: number;
   total: number;
   money: number;
+  brokenUids: string[];
 }
 
 export type SkipTagId =
@@ -180,6 +209,7 @@ export interface Settings {
   lang: Lang;
   autoSpeak: boolean;
   speechSpeed: number;
+  scoreSpeed: 1 | 2;
 }
 
 export interface SaveStats {
@@ -198,4 +228,5 @@ export interface SaveData {
   seenJokers: JokerId[];
   customWords: WordEntry[];
   enabledThemes: Theme[];
+  tutorialCompleted: boolean;
 }

@@ -25,6 +25,10 @@ export interface ScoreParams {
   packsBought?: number;
   /** 各牌型当前等级（星球牌升级） */
   handLevels?: Partial<Record<HandRankId, number>>;
+  /** 本手留在手牌中未打出的词卡（用于触发钢铁卡 ×1.5） */
+  heldInHand?: CardInstance[];
+  /** 可注入确定性随机数（用于测试玻璃碎裂与幸运卡） */
+  rng?: () => number;
 }
 
 export function cardChips(word: WordEntry): number {
@@ -43,8 +47,11 @@ export function scoreHand({
   masteredCount = 0,
   packsBought = 0,
   handLevels,
+  heldInHand = [],
+  rng = Math.random,
 }: ScoreParams): ScoreResult {
   const steps: ScoreStep[] = [];
+  const brokenUids: string[] = [];
   const scoring = played.filter((p) => p.correct);
   const words = scoring.map((p) => p.word);
   const rawRank = evaluateHand(words);
@@ -60,8 +67,14 @@ export function scoreHand({
 
   let firstScoringSeen = false;
   for (const p of played) {
+    const enh = p.card.enhancement ?? 'none';
     if (!p.correct) {
-      push({ kind: 'fizzle', uid: p.card.uid, text: '答错 · 不计分', tone: 'bad' });
+      if (enh === 'glass') {
+        brokenUids.push(p.card.uid);
+        push({ kind: 'shatter', source: 'played', uid: p.card.uid, text: '玻璃碎裂！', tone: 'bad' });
+      } else {
+        push({ kind: 'fizzle', source: 'played', uid: p.card.uid, text: '答错 · 不计分', tone: 'bad' });
+      }
       continue;
     }
     let triggers = 1;
@@ -73,30 +86,59 @@ export function scoreHand({
       const again = t > 0 ? 'Denove! ' : '';
       const c = cardChips(p.word);
       chips += c;
-      push({ kind: 'card', uid: p.card.uid, text: `${again}+${c}`, tone: 'chips' });
+      push({ kind: 'card', source: 'played', uid: p.card.uid, text: `${again}+${c}`, tone: 'chips' });
+
+      if (enh === 'glass') {
+        mult = round2(mult * 2);
+        push({ kind: 'enhancement', source: 'played', uid: p.card.uid, text: '玻璃 ×2', tone: 'xmult' });
+      } else if (enh === 'lucky') {
+        if (rng() < 0.35) {
+          mult += 15;
+          push({ kind: 'enhancement', source: 'played', uid: p.card.uid, text: '幸运 +15', tone: 'mult' });
+        }
+        if (rng() < 0.2) {
+          money += 4;
+          push({ kind: 'enhancement', source: 'played', uid: p.card.uid, text: '幸运 +$4', tone: 'money' });
+        }
+      }
 
       if (p.card.edition === 'foil') {
         chips += 50;
-        push({ kind: 'edition', uid: p.card.uid, text: '+50', tone: 'chips' });
+        push({ kind: 'edition', source: 'played', uid: p.card.uid, text: '闪箔 +50', tone: 'chips' });
       } else if (p.card.edition === 'holo') {
         mult += 10;
-        push({ kind: 'edition', uid: p.card.uid, text: '+10 倍率', tone: 'mult' });
+        push({ kind: 'edition', source: 'played', uid: p.card.uid, text: '全息 +10', tone: 'mult' });
       } else if (p.card.edition === 'polychrome') {
         mult = round2(mult * 1.5);
-        push({ kind: 'edition', uid: p.card.uid, text: '×1.5', tone: 'xmult' });
+        push({ kind: 'edition', source: 'played', uid: p.card.uid, text: '多彩 ×1.5', tone: 'xmult' });
       }
 
       for (const j of jokers) {
         if (j === 'ej' && p.word.pos === 'noun') {
           chips += 15;
-          push({ kind: 'joker', jokerId: j, uid: p.card.uid, text: '+15', tone: 'chips' });
+          push({ kind: 'joker', source: 'joker', jokerId: j, uid: p.card.uid, text: '+15', tone: 'chips' });
         } else if (j === 'mal' && p.word.pos === 'adj') {
           mult += 3;
-          push({ kind: 'joker', jokerId: j, uid: p.card.uid, text: '+3 倍率', tone: 'mult' });
+          push({ kind: 'joker', source: 'joker', jokerId: j, uid: p.card.uid, text: '+3 倍率', tone: 'mult' });
         } else if (j === 'eg' && (p.card.edition === 'holo' || p.card.edition === 'polychrome')) {
           mult = round2(mult * 1.5);
-          push({ kind: 'joker', jokerId: j, uid: p.card.uid, text: '-eg- ×1.5', tone: 'xmult' });
+          push({ kind: 'joker', source: 'joker', jokerId: j, uid: p.card.uid, text: '-eg- ×1.5', tone: 'xmult' });
         }
+      }
+    }
+
+    if (enh === 'glass' && rng() < 0.25) {
+      brokenUids.push(p.card.uid);
+      push({ kind: 'shatter', source: 'played', uid: p.card.uid, text: '碎裂！移除', tone: 'bad' });
+    }
+  }
+
+  // 留在手牌中的钢铁卡：从左到右弹跳触发 ×1.5 倍率
+  if (rank && heldInHand.length > 0) {
+    for (const hc of heldInHand) {
+      if (hc.enhancement === 'steel') {
+        mult = round2(mult * 1.5);
+        push({ kind: 'held', source: 'hand', uid: hc.uid, text: '钢铁 ×1.5', tone: 'xmult' });
       }
     }
   }
@@ -163,10 +205,10 @@ export function scoreHand({
         tone = 'mult';
         text = `求知 +${bonus} 倍率`;
       }
-      if (tone) push({ kind: 'joker', jokerId: j, text, tone });
+      if (tone) push({ kind: 'joker', source: 'joker', jokerId: j, text, tone });
     }
   }
 
   const total = rank ? Math.floor(chips * mult) : 0;
-  return { rank, steps, chips, mult, total, money };
+  return { rank, steps, chips, mult, total, money, brokenUids };
 }

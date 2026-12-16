@@ -1,7 +1,7 @@
 {
   "name": "vortludo",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "VortLudo · 世界语单词卡牌肉鸽（暗黑像素牌桌风 Windows 桌面端）",
   "type": "module",
   "scripts": {

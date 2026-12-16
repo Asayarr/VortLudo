@@ -1,7 +1,9 @@
 import { create } from 'zustand';
 import type {
   BlindDef,
+  BoosterPackId,
   CardEdition,
+  CardEnhancement,
   CardInstance,
   ConsumableId,
   HandRankId,
@@ -17,9 +19,21 @@ import type {
 } from '@/types/game';
 import { getAllVocab, getWord, registerCustomWords } from '@/data/vocab';
 import { JOKER_BY_ID, JOKERS, MAX_JOKERS } from '@/data/jokers';
-import { CONSUMABLE_BY_ID, CONSUMABLES, MAX_CONSUMABLES } from '@/data/consumables';
+import { CONSUMABLE_BY_ID, CONSUMABLES, MAX_CONSUMABLES, MIN_DECK_SIZE } from '@/data/consumables';
 import { defaultHandLevels, PLANET_BY_RANK, PLANETS } from '@/data/planets';
+import { BOOSTER_PACK_BY_ID, generatePackContent, rollShopPacks, type OpenPackState } from '@/data/packs';
 import { SKIP_TAG_BY_ID, SKIP_TAGS } from '@/data/tags';
+import {
+  buildTutorialDeck,
+  buildTutorialMagicPack,
+  drawTutorialBossHand,
+  getTutorialBlind,
+  TUTORIAL_SHOP_CONSUMABLES,
+  TUTORIAL_SHOP_JOKERS,
+  TUTORIAL_SHOP_PLANETS,
+  TUTORIAL_SKIP_TAGS,
+  type TutorialStepId,
+} from './tutorial';
 import {
   DISCARDS_PER_BLIND,
   HANDS_PER_BLIND,
@@ -50,7 +64,8 @@ export type Phase =
   | 'round_clear'
   | 'shop'
   | 'victory'
-  | 'gameover';
+  | 'gameover'
+  | 'tutorial_complete';
 
 export interface ShopJokerOffer {
   id: JokerId;
@@ -67,12 +82,16 @@ export interface ShopPlanetOffer {
   sold: boolean;
 }
 
+export interface ShopPackOffer {
+  id: BoosterPackId;
+  sold: boolean;
+}
+
 export interface ShopState {
   jokers: ShopJokerOffer[];
   consumables: ShopConsumableOffer[];
   planets: ShopPlanetOffer[];
-  packChoices: CardInstance[];
-  packBought: boolean;
+  packs: ShopPackOffer[];
   rerollCost: number;
   halfPrice: boolean;
 }
@@ -88,12 +107,16 @@ export interface QuizState {
 
 export interface ScoringPlayback {
   played: PlayedCard[];
+  heldHand: CardInstance[];
   result: ScoreResult;
   stepIndex: number;
   displayChips: number;
   displayMult: number;
   activeUid: string | null;
   activeJokerId: JokerId | null;
+  activeSource: 'played' | 'hand' | 'joker' | null;
+  activeKind: ScoreStep['kind'] | null;
+  shatteredUids: string[];
   floatingText: string;
   floatingTone: ScoreStep['tone'];
   done: boolean;
@@ -104,6 +127,8 @@ export interface RoundSummary {
   blindReward: number;
   handsBonus: number;
   interest: number;
+  goldCardCount: number;
+  goldCardBonus: number;
   totalEarned: number;
 }
 
@@ -138,21 +163,27 @@ interface GameStore {
   playback: ScoringPlayback | null;
   roundSummary: RoundSummary | null;
   shop: ShopState | null;
-  modal: 'none' | 'vortaro' | 'help' | 'settings';
+  openPack: OpenPackState | null;
+  packSelectedUids: string[];
+  tutorialStep: TutorialStepId | null;
+  modal: 'none' | 'vortaro' | 'help' | 'settings' | 'deck';
   toast: string | null;
   alwaysOnTop: boolean;
   sortMode: 'pos' | 'theme';
 
   init: () => Promise<void>;
-  setModal: (m: 'none' | 'vortaro' | 'help' | 'settings') => void;
+  setModal: (m: 'none' | 'vortaro' | 'help' | 'settings' | 'deck') => void;
   showToast: (msg: string) => void;
   setAlwaysOnTop: (on: boolean) => void;
   updateSettings: (patch: Partial<Settings>) => void;
+  toggleScoreSpeed: () => void;
   toggleTheme: (theme: Theme) => void;
   importCustomWords: (rawJson: string) => ImportResult;
   toggleSort: () => void;
 
   startNewRun: () => void;
+  startTutorial: () => void;
+  exitTutorial: () => void;
   startCurrentBlind: () => void;
   skipCurrentBlind: () => void;
   continueEndless: () => void;
@@ -172,7 +203,13 @@ interface GameStore {
   buyConsumable: (offerIdx: number) => void;
   useConsumable: (slotIdx: number) => void;
   buyPlanet: (offerIdx: number) => void;
-  pickPackCard: (uid: string) => void;
+  buyPack: (offerIdx: number) => void;
+  pickPackWord: (uid: string) => void;
+  pickPackJoker: (jokerId: JokerId) => void;
+  pickPackPlanet: (rankId: HandRankId) => void;
+  togglePackPreviewCard: (uid: string) => void;
+  usePackConsumable: (consumableId: ConsumableId) => void;
+  skipOpenPack: () => void;
   rerollShop: () => void;
   nextBlind: () => void;
 }
@@ -207,7 +244,7 @@ function sortHandCards(cards: CardInstance[], mode: 'pos' | 'theme'): CardInstan
   });
 }
 
-function buildShop(ownedJokers: JokerId[], deck: CardInstance[], enabledThemes: Theme[], halfPrice: boolean): ShopState {
+function buildShop(ownedJokers: JokerId[], halfPrice: boolean): ShopState {
   const pool = shuffle(
     JOKERS.filter((j) => !ownedJokers.includes(j.id)),
     Math.random,
@@ -219,27 +256,29 @@ function buildShop(ownedJokers: JokerId[], deck: CardInstance[], enabledThemes: 
   const planets: ShopPlanetOffer[] = shuffle(PLANETS, Math.random)
     .slice(0, 2)
     .map((p) => ({ id: p.id, sold: false }));
-
-  const ownedIds = new Set(deck.map((c) => c.wordId));
-  const themeSet = new Set(enabledThemes);
-  const all = getAllVocab();
-  const preferred = all.filter((w) => (w.custom || themeSet.has(w.theme)) && !ownedIds.has(w.id));
-  const fallback = shuffle(all, Math.random);
-  const packWords = [...shuffle(preferred, Math.random), ...fallback].slice(0, 3);
-  const editions: CardEdition[] = ['base', 'base', 'foil', 'holo'];
+  const packs: ShopPackOffer[] = rollShopPacks(Math.random).map((id) => ({ id, sold: false }));
 
   return {
     jokers,
     consumables,
     planets,
-    packChoices: packWords.map((w, idx) => ({
-      uid: nextUid(),
-      wordId: w.id,
-      edition: idx === 0 ? editions[Math.floor(Math.random() * editions.length)] : 'base',
-    })),
-    packBought: false,
+    packs,
     rerollCost: 3,
     halfPrice,
+  };
+}
+
+function buildTutorialShop(): ShopState {
+  return {
+    jokers: TUTORIAL_SHOP_JOKERS.map((id) => ({ id, sold: false })),
+    consumables: TUTORIAL_SHOP_CONSUMABLES.map((id) => ({ id, sold: false })),
+    planets: TUTORIAL_SHOP_PLANETS.map((id) => ({ id, sold: false })),
+    packs: [
+      { id: 'rulajpako', sold: false },
+      { id: 'vortpako', sold: false },
+    ],
+    rerollCost: 3,
+    halfPrice: false,
   };
 }
 
@@ -319,6 +358,9 @@ export const useGameStore = create<GameStore>((set, get) => {
     playback: null,
     roundSummary: null,
     shop: null,
+    openPack: null,
+    packSelectedUids: [],
+    tutorialStep: null,
     modal: 'none',
     toast: null,
     alwaysOnTop: false,
@@ -358,6 +400,13 @@ export const useGameStore = create<GameStore>((set, get) => {
       const nextSave: SaveData = { ...prev, settings: nextSettings };
       set({ save: nextSave });
       persist(nextSave);
+    },
+
+    toggleScoreSpeed() {
+      const cur = get().save.settings.scoreSpeed;
+      const next: 1 | 2 = cur === 1 ? 2 : 1;
+      sfx.click();
+      get().updateSettings({ scoreSpeed: next });
     },
 
     toggleTheme(theme) {
@@ -432,8 +481,63 @@ export const useGameStore = create<GameStore>((set, get) => {
         playback: null,
         roundSummary: null,
         shop: null,
+        openPack: null,
+        packSelectedUids: [],
+        tutorialStep: null,
         modal: 'none',
         phase: 'blind_select',
+      });
+    },
+
+    startTutorial() {
+      sfx.deal();
+      const { initialHand, drawPile, deck } = buildTutorialDeck(nextUid);
+      set({
+        deck,
+        drawPile,
+        discardPile: [],
+        hand: initialHand,
+        selected: [],
+        ante: 1,
+        blindIndex: 0,
+        blind: getTutorialBlind(0),
+        skipTags: [...TUTORIAL_SKIP_TAGS],
+        skippedIndices: [],
+        shopHalfPrice: false,
+        bossWeakened: false,
+        handLevels: defaultHandLevels(),
+        score: 0,
+        handsLeft: 6,
+        discardsLeft: 3,
+        handsPlayedThisBlind: 0,
+        discardsUsedThisBlind: 0,
+        money: 8,
+        jokers: [],
+        consumables: [],
+        packsBought: 0,
+        endless: false,
+        quiz: null,
+        playback: null,
+        roundSummary: null,
+        shop: null,
+        openPack: null,
+        packSelectedUids: [],
+        tutorialStep: 'select_antonym',
+        modal: 'none',
+        phase: 'play',
+      });
+    },
+
+    exitTutorial() {
+      sfx.click();
+      set({
+        tutorialStep: null,
+        openPack: null,
+        packSelectedUids: [],
+        phase: 'title',
+        modal: 'none',
+        quiz: null,
+        playback: null,
       });
     },
 
@@ -441,6 +545,35 @@ export const useGameStore = create<GameStore>((set, get) => {
       const s = get();
       if (s.phase !== 'blind_select') return;
       sfx.deal();
+      if (s.tutorialStep !== null) {
+        const blind = getTutorialBlind(s.blindIndex);
+        const { hand, drawPile } =
+          s.blindIndex === 2
+            ? drawTutorialBossHand(s.deck)
+            : (() => {
+                const drawn = drawCards({ draw: shuffle(s.deck, Math.random), discard: [] }, HAND_SIZE, () => 1, Math.random);
+                return { hand: sortHandCards(drawn.drawn, s.sortMode), drawPile: drawn.draw };
+              })();
+        set({
+          blind,
+          score: 0,
+          handsLeft: 6,
+          discardsLeft: 3,
+          handsPlayedThisBlind: 0,
+          discardsUsedThisBlind: 0,
+          hand,
+          drawPile,
+          discardPile: [],
+          selected: [],
+          quiz: null,
+          playback: null,
+          roundSummary: null,
+          shop: null,
+          tutorialStep: s.blindIndex === 2 ? 'boss_finale' : s.tutorialStep,
+          phase: 'play',
+        });
+        return;
+      }
       set(setupBlindPlay(s.ante, s.blindIndex, s.deck, s.save, s.sortMode, s.bossWeakened));
     },
 
@@ -510,7 +643,7 @@ export const useGameStore = create<GameStore>((set, get) => {
         shopHalfPrice,
         bossWeakened,
         blindIndex: nextIdx,
-        blind: getBlind(s.ante, nextIdx),
+        blind: s.tutorialStep !== null ? getTutorialBlind(nextIdx) : getBlind(s.ante, nextIdx),
         skippedIndices: [...s.skippedIndices, s.blindIndex],
       });
       s.showToast(msg);
@@ -522,7 +655,9 @@ export const useGameStore = create<GameStore>((set, get) => {
       set({
         endless: true,
         phase: 'shop',
-        shop: buildShop(s.jokers, s.deck, s.save.enabledThemes, s.shopHalfPrice),
+        shop: buildShop(s.jokers, s.shopHalfPrice),
+        openPack: null,
+        packSelectedUids: [],
         shopHalfPrice: false,
         roundSummary: null,
       });
@@ -530,7 +665,15 @@ export const useGameStore = create<GameStore>((set, get) => {
 
     goTitle() {
       sfx.click();
-      set({ phase: 'title', modal: 'none', quiz: null, playback: null });
+      set({
+        phase: 'title',
+        modal: 'none',
+        quiz: null,
+        playback: null,
+        openPack: null,
+        packSelectedUids: [],
+        tutorialStep: null,
+      });
     },
 
     toggleSelect(uid) {
@@ -582,13 +725,33 @@ export const useGameStore = create<GameStore>((set, get) => {
     startPlay() {
       const s = get();
       if (s.phase !== 'play' || s.selected.length === 0 || s.handsLeft <= 0) return;
+
+      const selSet = new Set(s.selected);
+      const played = s.hand.filter((c) => selSet.has(c.uid));
+
+      // 教程第 1、2 步温和引导：确保新手亲眼看到反义对决与词族三连的爆分演出
+      if (s.tutorialStep === 'select_antonym') {
+        const hasBothInHand = s.hand.some((c) => c.wordId === 'bona') && s.hand.some((c) => c.wordId === 'malbona');
+        const pickedIds = new Set(played.map((c) => c.wordId));
+        if (hasBothInHand && !(pickedIds.has('bona') && pickedIds.has('malbona'))) {
+          s.showToast('先试试选发光的 bona + malbona 凑一发「反义对决」吧！');
+          return;
+        }
+      } else if (s.tutorialStep === 'select_family') {
+        const famIds = ['lerni', 'lernejo', 'lernanto'];
+        const allInHand = famIds.every((id) => s.hand.some((c) => c.wordId === id));
+        const pickedIds = new Set(played.map((c) => c.wordId));
+        if (allInHand && !famIds.every((id) => pickedIds.has(id))) {
+          s.showToast('一起选中发光的 lerni + lernejo + lernanto，感受词族三连的火焰爆发！');
+          return;
+        }
+      }
+
       if (s.blind.boss === 'kateno' && s.selected.length < Math.min(3, s.hand.length)) {
         s.showToast('Boss「枷锁」：本盲注每次出牌必须至少选 3 张词卡！');
         return;
       }
       sfx.click();
-      const selSet = new Set(s.selected);
-      const played = s.hand.filter((c) => selSet.has(c.uid));
       const isMuta = s.blind.boss === 'muta';
       const isRapida = s.blind.boss === 'rapida';
       const isNebulo = s.blind.boss === 'nebulo';
@@ -597,7 +760,13 @@ export const useGameStore = create<GameStore>((set, get) => {
       const questions = played.map((c, idx) => {
         const w = getWord(c.wordId);
         let mode: QuizMode;
-        if (isMuta) {
+        if (s.tutorialStep === 'select_antonym' || s.tutorialStep === 'select_family') {
+          mode = 'eo2zh';
+        } else if (s.tutorialStep === 'boss_finale') {
+          if (w.parts.length >= 3 && idx === 0) mode = 'affix';
+          else if (idx === 1) mode = 'tf';
+          else mode = 'eo2zh';
+        } else if (isMuta) {
           mode = 'zh2eo';
         } else {
           const r = Math.random();
@@ -632,21 +801,22 @@ export const useGameStore = create<GameStore>((set, get) => {
       if (correct) sfx.right();
       else sfx.wrong();
 
-      const now = Date.now();
-      const nextSrs = {
-        ...s.save.srs,
-        [q.wordId]: updateSrs(s.save.srs[q.wordId], q.wordId, correct, now),
-      };
-      const nextSave: SaveData = {
-        ...s.save,
-        srs: nextSrs,
-        stats: {
-          ...s.save.stats,
-          answered: s.save.stats.answered + 1,
-          correct: s.save.stats.correct + (correct ? 1 : 0),
-        },
-      };
-      persist(nextSave);
+      const inTutorial = s.tutorialStep !== null;
+      const nextSave: SaveData = inTutorial
+        ? s.save
+        : {
+            ...s.save,
+            srs: {
+              ...s.save.srs,
+              [q.wordId]: updateSrs(s.save.srs[q.wordId], q.wordId, correct, Date.now()),
+            },
+            stats: {
+              ...s.save.stats,
+              answered: s.save.stats.answered + 1,
+              correct: s.save.stats.correct + (correct ? 1 : 0),
+            },
+          };
+      if (!inTutorial) persist(nextSave);
 
       set({
         save: nextSave,
@@ -679,6 +849,8 @@ export const useGameStore = create<GameStore>((set, get) => {
         word: getWord(card.wordId),
         correct: s.quiz!.results[i].correct,
       }));
+      const playedUidSet = new Set(s.quiz.played.map((c) => c.uid));
+      const heldHand = s.hand.filter((c) => !playedUidSet.has(c.uid));
       const avgResponseMs =
         s.quiz.results.reduce((acc, r) => acc + r.responseMs, 0) / Math.max(1, s.quiz.results.length);
       const masteredCount = Object.values(s.save.srs).filter((r) => masteryOf(r) === 'konata').length;
@@ -692,6 +864,7 @@ export const useGameStore = create<GameStore>((set, get) => {
         masteredCount,
         packsBought: s.packsBought,
         handLevels: s.handLevels,
+        heldInHand: heldHand,
       });
 
       const first = result.steps[0];
@@ -700,12 +873,16 @@ export const useGameStore = create<GameStore>((set, get) => {
         quiz: null,
         playback: {
           played: playedCards,
+          heldHand,
           result,
           stepIndex: -1,
           displayChips: first ? first.chips : 0,
           displayMult: first ? first.mult : 0,
           activeUid: null,
           activeJokerId: null,
+          activeSource: null,
+          activeKind: null,
+          shatteredUids: [],
           floatingText: result.rank ? `${result.rank.zh} (${result.rank.name})` : '全错 · 0 分',
           floatingTone: result.rank ? 'neutral' : 'bad',
           done: result.steps.length === 0,
@@ -725,6 +902,8 @@ export const useGameStore = create<GameStore>((set, get) => {
             ...s.playback,
             activeUid: null,
             activeJokerId: null,
+            activeSource: null,
+            activeKind: null,
             floatingText: s.playback.result.total > 0 ? `+${s.playback.result.total} 分!` : '0 分',
             floatingTone: s.playback.result.total > 0 ? 'chips' : 'bad',
             done: true,
@@ -734,12 +913,24 @@ export const useGameStore = create<GameStore>((set, get) => {
       }
 
       const step = steps[nextIdx];
-      if (step.tone === 'chips') sfx.chip(nextIdx);
-      else if (step.tone === 'mult') sfx.mult();
-      else if (step.tone === 'xmult') sfx.xmult();
+      const prevProd = Math.floor(s.playback.displayChips * s.playback.displayMult);
+      const nextProd = Math.floor(step.chips * step.mult);
+      if (prevProd < s.blind.target && nextProd >= s.blind.target) {
+        sfx.ignite();
+      }
+
+      if (step.kind === 'shatter') sfx.shatter();
+      else if (step.tone === 'chips') sfx.chip(nextIdx);
+      else if (step.tone === 'mult') sfx.mult(nextIdx);
+      else if (step.tone === 'xmult') sfx.xmult(nextIdx);
       else if (step.tone === 'bad') sfx.fizzle();
       else if (step.tone === 'money') sfx.coin();
       else sfx.click();
+
+      const shatteredUids =
+        step.kind === 'shatter' && step.uid && !s.playback.shatteredUids.includes(step.uid)
+          ? [...s.playback.shatteredUids, step.uid]
+          : s.playback.shatteredUids;
 
       set({
         playback: {
@@ -749,6 +940,9 @@ export const useGameStore = create<GameStore>((set, get) => {
           displayMult: step.mult,
           activeUid: step.uid ?? null,
           activeJokerId: step.jokerId ?? null,
+          activeSource: step.source ?? null,
+          activeKind: step.kind,
+          shatteredUids,
           floatingText: step.text,
           floatingTone: step.tone,
         },
@@ -763,11 +957,23 @@ export const useGameStore = create<GameStore>((set, get) => {
       const newMoney = s.money + result.money;
       const handsLeft = s.handsLeft - 1;
       const playedIds = new Set(played.map((p) => p.card.uid));
+      const brokenSet = new Set(result.brokenUids);
       const kept = s.hand.filter((c) => !playedIds.has(c.uid));
-      const discarded = [...s.discardPile, ...played.map((p) => p.card)];
+      const survivingPlayed = played.map((p) => p.card).filter((c) => !brokenSet.has(c.uid));
+      const nextDeck = brokenSet.size > 0 ? s.deck.filter((c) => !brokenSet.has(c.uid)) : s.deck;
+      const discarded = [...s.discardPile, ...survivingPlayed];
+      const inTutorial = s.tutorialStep !== null;
+
+      if (brokenSet.size > 0) {
+        const names = played
+          .filter((p) => brokenSet.has(p.card.uid))
+          .map((p) => p.word.eo)
+          .join('、');
+        s.showToast(`玻璃卡「${names}」已碎裂并从牌库永久移除！`);
+      }
 
       let save = s.save;
-      if (result.total > save.stats.bestHand) {
+      if (!inTutorial && result.total > save.stats.bestHand) {
         save = { ...save, stats: { ...save.stats, bestHand: result.total } };
         persist(save);
       }
@@ -777,23 +983,46 @@ export const useGameStore = create<GameStore>((set, get) => {
         const blindReward = s.blind.reward;
         const handsBonus = handsLeft;
         const interest = interestFor(newMoney);
-        const totalEarned = blindReward + handsBonus + interest;
+        const goldCardCount = kept.filter((c) => c.enhancement === 'gold').length;
+        const goldCardBonus = goldCardCount * 3;
+        const totalEarned = blindReward + handsBonus + interest + goldCardBonus;
 
-        const clearSave: SaveData = {
-          ...save,
-          stats: { ...save.stats, bestAnte: Math.max(save.stats.bestAnte, s.ante) },
-        };
-        persist(clearSave);
-
-        if (!s.endless && s.ante >= MAX_ANTE && s.blindIndex === 2) {
+        // 教程终局通关 -> 毕业证书！
+        if (inTutorial && s.blindIndex === 2) {
+          const tutSave: SaveData = { ...save, tutorialCompleted: true };
+          persist(tutSave);
           set({
-            save: clearSave,
+            save: tutSave,
+            deck: nextDeck,
             score: newScore,
             money: newMoney + totalEarned,
             handsLeft,
             playback: null,
             selected: [],
-            roundSummary: { blind: s.blind, blindReward, handsBonus, interest, totalEarned },
+            roundSummary: { blind: s.blind, blindReward, handsBonus, interest, goldCardCount, goldCardBonus, totalEarned },
+            phase: 'tutorial_complete',
+          });
+          return;
+        }
+
+        const clearSave: SaveData = inTutorial
+          ? save
+          : {
+              ...save,
+              stats: { ...save.stats, bestAnte: Math.max(save.stats.bestAnte, s.ante) },
+            };
+        if (!inTutorial) persist(clearSave);
+
+        if (!inTutorial && !s.endless && s.ante >= MAX_ANTE && s.blindIndex === 2) {
+          set({
+            save: clearSave,
+            deck: nextDeck,
+            score: newScore,
+            money: newMoney + totalEarned,
+            handsLeft,
+            playback: null,
+            selected: [],
+            roundSummary: { blind: s.blind, blindReward, handsBonus, interest, goldCardCount, goldCardBonus, totalEarned },
             phase: 'victory',
           });
           return;
@@ -801,21 +1030,44 @@ export const useGameStore = create<GameStore>((set, get) => {
 
         set({
           save: clearSave,
+          deck: nextDeck,
           score: newScore,
           money: newMoney + totalEarned,
           handsLeft,
           playback: null,
           selected: [],
-          roundSummary: { blind: s.blind, blindReward, handsBonus, interest, totalEarned },
+          roundSummary: { blind: s.blind, blindReward, handsBonus, interest, goldCardCount, goldCardBonus, totalEarned },
           phase: 'round_clear',
         });
         return;
       }
 
       if (handsLeft <= 0) {
+        // 教程防翻车护栏：绝不让新手在教程里 Game Over！
+        if (inTutorial) {
+          sfx.deal();
+          const drawn = drawCards({ draw: s.drawPile, discard: discarded }, HAND_SIZE - kept.length, () => 1, Math.random);
+          set({
+            deck: nextDeck,
+            score: newScore,
+            money: newMoney,
+            handsLeft: 3,
+            handsPlayedThisBlind: s.handsPlayedThisBlind + 1,
+            hand: sortHandCards([...kept, ...drawn.drawn], s.sortMode),
+            drawPile: drawn.draw,
+            discardPile: drawn.discard,
+            selected: [],
+            playback: null,
+            phase: 'play',
+          });
+          s.showToast('柴门霍夫为你补发了 3 次出牌！深呼吸，再来一波～');
+          return;
+        }
+
         sfx.lose();
         set({
           save,
+          deck: nextDeck,
           score: newScore,
           money: newMoney,
           handsLeft: 0,
@@ -831,20 +1083,24 @@ export const useGameStore = create<GameStore>((set, get) => {
       const drawn = drawCards(
         { draw: s.drawPile, discard: discarded },
         HAND_SIZE - kept.length,
-        (c) => drawWeight(save.srs[c.wordId], now),
+        (c) => (inTutorial ? 1 : drawWeight(save.srs[c.wordId], now)),
         Math.random,
       );
+      const nextTutorialStep: TutorialStepId | null =
+        s.tutorialStep === 'select_antonym' ? 'select_family' : s.tutorialStep;
       set({
         save,
+        deck: nextDeck,
         score: newScore,
         money: newMoney,
         handsLeft,
         handsPlayedThisBlind: s.handsPlayedThisBlind + 1,
-        hand: sortHandCards([...kept, ...drawn.drawn], s.sortMode),
+        hand: inTutorial ? [...kept, ...drawn.drawn] : sortHandCards([...kept, ...drawn.drawn], s.sortMode),
         drawPile: drawn.draw,
         discardPile: drawn.discard,
         selected: [],
         playback: null,
+        tutorialStep: nextTutorialStep,
         phase: 'play',
       });
     },
@@ -852,9 +1108,23 @@ export const useGameStore = create<GameStore>((set, get) => {
     openShop() {
       sfx.coin();
       const s = get();
+      if (s.tutorialStep !== null) {
+        set({
+          phase: 'shop',
+          shop: buildTutorialShop(),
+          openPack: null,
+          packSelectedUids: [],
+          shopHalfPrice: false,
+          roundSummary: null,
+          tutorialStep: 'shop_jokers',
+        });
+        return;
+      }
       set({
         phase: 'shop',
-        shop: buildShop(s.jokers, s.deck, s.save.enabledThemes, s.shopHalfPrice),
+        shop: buildShop(s.jokers, s.shopHalfPrice),
+        openPack: null,
+        packSelectedUids: [],
         shopHalfPrice: false,
         roundSummary: null,
       });
@@ -888,6 +1158,7 @@ export const useGameStore = create<GameStore>((set, get) => {
         money: s.money - cost,
         jokers: nextJokers,
         shop: { ...s.shop, jokers: nextShopOffers },
+        tutorialStep: s.tutorialStep === 'shop_jokers' ? 'shop_pack' : s.tutorialStep,
       });
     },
 
@@ -981,17 +1252,49 @@ export const useGameStore = create<GameStore>((set, get) => {
         return;
       }
 
-      if (s.phase !== 'play' || s.selected.length !== 1) {
-        s.showToast(`请先在手牌中选中 1 张词卡，再使用「${def.zh}」`);
+      const maxSel = def.maxSelect ?? 1;
+      if (s.phase !== 'play' || s.selected.length < 1 || s.selected.length > maxSel) {
+        s.showToast(
+          maxSel > 1
+            ? `请先在手牌中选中 1~${maxSel} 张词卡，再使用「${def.zh}」`
+            : `请先在手牌中选中 1 张词卡，再使用「${def.zh}」`,
+        );
         return;
       }
+
+      const remaining = s.consumables.filter((_, i) => i !== slotIdx);
+      if (id === 'forvisilo') {
+        if (s.deck.length - s.selected.length < MIN_DECK_SIZE) {
+          s.showToast(`牌库至少需保留 ${MIN_DECK_SIZE} 张底牌，不能再删啦`);
+          return;
+        }
+        const rmSet = new Set(s.selected);
+        const names = s.hand
+          .filter((c) => rmSet.has(c.uid))
+          .map((c) => getWord(c.wordId).eo)
+          .join('、');
+        sfx.discard();
+        set({
+          hand: s.hand.filter((c) => !rmSet.has(c.uid)),
+          deck: s.deck.filter((c) => !rmSet.has(c.uid)),
+          selected: [],
+          consumables: remaining,
+        });
+        s.showToast(`瘦身剪刀生效！已永久移除「${names}」`);
+        return;
+      }
+
       const targetUid = s.selected[0];
       const targetCard = s.hand.find((c) => c.uid === targetUid);
       if (!targetCard) return;
 
-      const remaining = s.consumables.filter((_, i) => i !== slotIdx);
       if (id === 'spegulo') {
-        const clone: CardInstance = { uid: nextUid(), wordId: targetCard.wordId, edition: targetCard.edition };
+        const clone: CardInstance = {
+          uid: nextUid(),
+          wordId: targetCard.wordId,
+          edition: targetCard.edition,
+          enhancement: targetCard.enhancement,
+        };
         sfx.xmult();
         set({
           deck: [...s.deck, clone],
@@ -999,6 +1302,19 @@ export const useGameStore = create<GameStore>((set, get) => {
           consumables: remaining,
         });
         s.showToast(`已将「${getWord(targetCard.wordId).eo}」镜像复制 1 张进入牌库！`);
+        return;
+      }
+
+      if (id === 'vitro' || id === 'stalo' || id === 'oro') {
+        const enh: CardEnhancement = id === 'vitro' ? 'glass' : id === 'stalo' ? 'steel' : 'gold';
+        const patch = (list: CardInstance[]) => list.map((c) => (c.uid === targetUid ? { ...c, enhancement: enh } : c));
+        sfx.xmult();
+        set({
+          hand: patch(s.hand),
+          deck: patch(s.deck),
+          consumables: remaining,
+        });
+        s.showToast(`「${getWord(targetCard.wordId).eo}」已强化为${def.zh.slice(0, 2)}卡！`);
         return;
       }
 
@@ -1013,35 +1329,222 @@ export const useGameStore = create<GameStore>((set, get) => {
       s.showToast(`「${getWord(targetCard.wordId).eo}」已升级为${def.zh.replace('卷轴', '')}！`);
     },
 
-    pickPackCard(uid) {
+    buyPack(offerIdx) {
       const s = get();
-      if (!s.shop || s.shop.packBought) return;
-      const cost = shopPrice(3, s.shop.halfPrice);
+      if (!s.shop || s.openPack) return;
+      const offer = s.shop.packs[offerIdx];
+      if (!offer || offer.sold) return;
+      const def = BOOSTER_PACK_BY_ID[offer.id];
+      const cost = shopPrice(def.price, s.shop.halfPrice);
       if (s.money < cost) {
-        s.showToast(`开词书卡包需要 $${cost}`);
+        s.showToast(`开启${def.zh}需要 $${cost}`);
         return;
       }
-      const chosen = s.shop.packChoices.find((c) => c.uid === uid);
+      sfx.packRip();
+      const openPack =
+        s.tutorialStep !== null && offer.id === 'rulajpako'
+          ? buildTutorialMagicPack(s.deck)
+          : generatePackContent({
+              packId: offer.id,
+              allVocab: getAllVocab(),
+              enabledThemes: s.save.enabledThemes,
+              deck: s.deck,
+              ownedJokers: s.jokers,
+              nextUid,
+              rng: Math.random,
+            });
+      set({
+        money: s.money - cost,
+        packsBought: s.packsBought + 1,
+        openPack,
+        packSelectedUids: [],
+        shop: {
+          ...s.shop,
+          packs: s.shop.packs.map((o, i) => (i === offerIdx ? { ...o, sold: true } : o)),
+        },
+      });
+    },
+
+    pickPackWord(uid) {
+      const s = get();
+      if (!s.openPack || s.openPack.packId !== 'vortpako') return;
+      const chosen = s.openPack.cards.find((c) => c.uid === uid);
       if (!chosen) return;
       sfx.coin();
       set({
-        money: s.money - cost,
         deck: [...s.deck, chosen],
-        packsBought: s.packsBought + 1,
-        shop: { ...s.shop, packBought: true },
+        openPack: null,
+        packSelectedUids: [],
+        tutorialStep: s.tutorialStep === 'shop_pack' ? 'shop_ready' : s.tutorialStep,
       });
       s.showToast(`已将「${getWord(chosen.wordId).eo}」加入牌库！`);
     },
 
+    pickPackJoker(jokerId) {
+      const s = get();
+      if (!s.openPack || s.openPack.packId !== 'jokerpako') return;
+      if (s.jokers.length >= MAX_JOKERS) {
+        s.showToast(`小丑槽已满（最多 ${MAX_JOKERS} 张），可先跳过或在顶部出售空位`);
+        return;
+      }
+      sfx.clear();
+      let save = s.save;
+      if (!save.seenJokers.includes(jokerId)) {
+        save = { ...save, seenJokers: [...save.seenJokers, jokerId] };
+        persist(save);
+      }
+      set({
+        save,
+        jokers: [...s.jokers, jokerId],
+        openPack: null,
+        packSelectedUids: [],
+        tutorialStep: s.tutorialStep === 'shop_pack' ? 'shop_ready' : s.tutorialStep,
+      });
+      s.showToast(`盲盒出货！获得小丑「${JOKER_BY_ID[jokerId].zh}」`);
+    },
+
+    pickPackPlanet(rankId) {
+      const s = get();
+      if (!s.openPack || s.openPack.packId !== 'planedpako') return;
+      sfx.clear();
+      const p = PLANET_BY_RANK[rankId];
+      const nextLv = (s.handLevels[rankId] ?? 1) + 1;
+      set({
+        handLevels: { ...s.handLevels, [rankId]: nextLv },
+        openPack: null,
+        packSelectedUids: [],
+        tutorialStep: s.tutorialStep === 'shop_pack' ? 'shop_ready' : s.tutorialStep,
+      });
+      s.showToast(`${p.zhName} 升至 Lv.${nextLv}！`);
+    },
+
+    togglePackPreviewCard(uid) {
+      const s = get();
+      if (!s.openPack || s.openPack.packId !== 'rulajpako') return;
+      if (s.packSelectedUids.includes(uid)) {
+        sfx.deselect();
+        set({ packSelectedUids: s.packSelectedUids.filter((id) => id !== uid) });
+      } else {
+        if (s.packSelectedUids.length >= 2) {
+          s.showToast('修牌包每次最多选中 2 张词卡（剪刀支持 2 张，其余卷轴选 1 张）');
+          return;
+        }
+        sfx.select();
+        set({ packSelectedUids: [...s.packSelectedUids, uid] });
+      }
+    },
+
+    usePackConsumable(consumableId) {
+      const s = get();
+      if (!s.openPack || s.openPack.packId !== 'rulajpako') return;
+      const def = CONSUMABLE_BY_ID[consumableId];
+      const finishTut = s.tutorialStep === 'shop_pack' ? 'shop_ready' : s.tutorialStep;
+
+      if (consumableId === 'ora-monero') {
+        const gain = Math.min(10, Math.max(2, s.money));
+        sfx.coin();
+        set({ money: s.money + gain, openPack: null, packSelectedUids: [], tutorialStep: finishTut });
+        s.showToast(`绿星赐福生效！获得 +$${gain}`);
+        return;
+      }
+
+      const maxSel = def.maxSelect ?? 1;
+      if (s.packSelectedUids.length < 1 || s.packSelectedUids.length > maxSel) {
+        s.showToast(
+          maxSel > 1
+            ? `请先在下方预览手牌中选中 1~${maxSel} 张牌，再点「${def.zh}」`
+            : `请先在下方预览手牌中选中 1 张牌，再点「${def.zh}」`,
+        );
+        return;
+      }
+
+      if (consumableId === 'forvisilo') {
+        if (s.deck.length - s.packSelectedUids.length < MIN_DECK_SIZE) {
+          s.showToast(`牌库至少需保留 ${MIN_DECK_SIZE} 张底牌，不能再删啦`);
+          return;
+        }
+        const rmSet = new Set(s.packSelectedUids);
+        const names = s.deck
+          .filter((c) => rmSet.has(c.uid))
+          .map((c) => getWord(c.wordId).eo)
+          .join('、');
+        sfx.discard();
+        set({
+          deck: s.deck.filter((c) => !rmSet.has(c.uid)),
+          openPack: null,
+          packSelectedUids: [],
+          tutorialStep: finishTut,
+        });
+        s.showToast(`瘦身成功！已从牌库永久移除「${names}」`);
+        return;
+      }
+
+      const targetUid = s.packSelectedUids[0];
+      const targetCard = s.deck.find((c) => c.uid === targetUid);
+      if (!targetCard) return;
+
+      if (consumableId === 'spegulo') {
+        const clone: CardInstance = {
+          uid: nextUid(),
+          wordId: targetCard.wordId,
+          edition: targetCard.edition,
+          enhancement: targetCard.enhancement,
+        };
+        sfx.xmult();
+        set({
+          deck: [...s.deck, clone],
+          openPack: null,
+          packSelectedUids: [],
+          tutorialStep: finishTut,
+        });
+        s.showToast(`已将「${getWord(targetCard.wordId).eo}」镜像复制 1 张进入牌库！`);
+        return;
+      }
+
+      if (consumableId === 'vitro' || consumableId === 'stalo' || consumableId === 'oro') {
+        const enh: CardEnhancement = consumableId === 'vitro' ? 'glass' : consumableId === 'stalo' ? 'steel' : 'gold';
+        sfx.xmult();
+        set({
+          deck: s.deck.map((c) => (c.uid === targetUid ? { ...c, enhancement: enh } : c)),
+          openPack: null,
+          packSelectedUids: [],
+          tutorialStep: finishTut,
+        });
+        s.showToast(`「${getWord(targetCard.wordId).eo}」已强化为${def.zh.slice(0, 2)}卡！`);
+        return;
+      }
+
+      const ed: CardEdition = consumableId === 'folio' ? 'foil' : consumableId === 'hologramo' ? 'holo' : 'polychrome';
+      sfx.xmult();
+      set({
+        deck: s.deck.map((c) => (c.uid === targetUid ? { ...c, edition: ed } : c)),
+        openPack: null,
+        packSelectedUids: [],
+        tutorialStep: finishTut,
+      });
+      s.showToast(`「${getWord(targetCard.wordId).eo}」已升级为${def.zh.replace('卷轴', '')}！`);
+    },
+
+    skipOpenPack() {
+      const s = get();
+      if (!s.openPack) return;
+      sfx.click();
+      set({
+        openPack: null,
+        packSelectedUids: [],
+        tutorialStep: s.tutorialStep === 'shop_pack' ? 'shop_ready' : s.tutorialStep,
+      });
+    },
+
     rerollShop() {
       const s = get();
-      if (!s.shop) return;
+      if (!s.shop || s.openPack) return;
       if (s.money < s.shop.rerollCost) {
         s.showToast('金币不足');
         return;
       }
       sfx.deal();
-      const fresh = buildShop(s.jokers, s.deck, s.save.enabledThemes, s.shop.halfPrice);
+      const fresh = buildShop(s.jokers, s.shop.halfPrice);
       set({
         money: s.money - s.shop.rerollCost,
         shop: { ...fresh, rerollCost: s.shop.rerollCost + 1 },
@@ -1051,6 +1554,18 @@ export const useGameStore = create<GameStore>((set, get) => {
     nextBlind() {
       sfx.click();
       const s = get();
+      if (s.openPack) return;
+      if (s.tutorialStep !== null) {
+        const nextIdx = Math.min(2, s.blindIndex + 1);
+        set({
+          blindIndex: nextIdx,
+          blind: getTutorialBlind(nextIdx),
+          shop: null,
+          tutorialStep: nextIdx === 1 ? 'blind_skip' : 'boss_finale',
+          phase: 'blind_select',
+        });
+        return;
+      }
       let ante = s.ante;
       let blindIndex = s.blindIndex + 1;
       let skipTags = s.skipTags;

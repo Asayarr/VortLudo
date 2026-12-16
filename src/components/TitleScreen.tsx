@@ -5,16 +5,18 @@ import { WordCard } from './WordCard';
 import { ZamenhofCompanion } from './ZamenhofCompanion';
 
 const SHOWCASE = [
-  { uid: 'demo1', wordId: 'stelo', edition: 'polychrome' as const },
-  { uid: 'demo2', wordId: 'verda', edition: 'holo' as const },
-  { uid: 'demo3', wordId: 'lerni', edition: 'foil' as const },
-  { uid: 'demo4', wordId: 'kune', edition: 'base' as const },
+  { uid: 'demo1', wordId: 'stelo', edition: 'polychrome' as const, enhancement: 'glass' as const },
+  { uid: 'demo2', wordId: 'verda', edition: 'holo' as const, enhancement: 'none' as const },
+  { uid: 'demo3', wordId: 'lerni', edition: 'foil' as const, enhancement: 'steel' as const },
+  { uid: 'demo4', wordId: 'kune', edition: 'base' as const, enhancement: 'gold' as const },
 ];
 
 export function TitleScreen() {
   const startNewRun = useGameStore((s) => s.startNewRun);
+  const startTutorial = useGameStore((s) => s.startTutorial);
   const setModal = useGameStore((s) => s.setModal);
   const stats = useGameStore((s) => s.save.stats);
+  const tutorialCompleted = useGameStore((s) => s.save.tutorialCompleted);
   const lang = useGameStore((s) => s.save.settings.lang);
   const enabledThemes = useGameStore((s) => s.save.enabledThemes);
   const toggleTheme = useGameStore((s) => s.toggleTheme);
@@ -42,6 +44,15 @@ export function TitleScreen() {
       <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', justifyContent: 'center' }}>
         <button className="px-btn green" style={{ fontSize: 20, padding: '12px 32px' }} onClick={startNewRun}>
           {tr(lang, 'startRun')}
+        </button>
+        <button
+          className={`px-btn gold ${!tutorialCompleted ? 'tut-glow' : ''}`}
+          style={{ fontSize: 17, padding: '12px 22px' }}
+          onClick={startTutorial}
+          title="柴门霍夫亲授 2 分钟实操新手牌局（不计入正式统计）"
+        >
+          {tr(lang, 'startTutorial')}
+          {!tutorialCompleted && <span style={{ fontSize: 11, marginLeft: 6 }}>★推荐</span>}
         </button>
         <button className="px-btn blue" onClick={() => setModal('vortaro')}>
           {tr(lang, 'vortaro')}

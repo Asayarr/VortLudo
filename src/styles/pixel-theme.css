@@ -428,6 +428,9 @@ body,
   gap: 10px;
   padding: 9px 12px;
   min-height: 112px;
+  position: relative;
+  z-index: 20;
+  overflow: visible;
 }
 
 .joker-slot-label {
@@ -443,7 +446,7 @@ body,
   flex: 1;
   align-items: center;
   flex-wrap: nowrap;
-  overflow-x: auto;
+  overflow: visible;
 }
 
 .joker-empty {
@@ -597,8 +600,8 @@ body,
   cursor: pointer;
   box-shadow: 0 7px 0 rgba(0, 0, 0, 0.45);
   transform-style: preserve-3d;
-  transition: transform 0.14s cubic-bezier(0.2, 0.9, 0.3, 1.2), box-shadow 0.14s ease, filter 0.15s;
-  overflow: hidden;
+  transition: transform 0.14s cubic-bezier(0.2, 0.9, 0.3, 1.2), box-shadow 0.14s ease, filter 0.15s, opacity 0.18s;
+  overflow: visible;
   flex-shrink: 0;
 }
 
@@ -752,7 +755,7 @@ body,
   opacity: 0.95;
 }
 
-.word-card > *:not(.card-fx-layer):not(.card-fx-glare) {
+.word-card > *:not(.card-fx-layer):not(.card-fx-glare):not(.enh-texture):not(.card-pop-badge):not(.edition-badge):not(.enh-badge):not(.card-hotkey) {
   position: relative;
   z-index: 2;
 }
@@ -1344,4 +1347,499 @@ body,
 
 .px-input:focus {
   border-color: var(--green);
+}
+
+/* ==================== v1.1 牌桌爽感、材质、补充包、牌库与教程样式 ==================== */
+
+/* 卡牌材质纹理层 & 角标 */
+.enh-texture {
+  position: absolute;
+  inset: 0;
+  border-radius: 6px;
+  pointer-events: none;
+  z-index: 1;
+  overflow: hidden;
+}
+
+.word-card.enh-glass {
+  background: linear-gradient(145deg, rgba(212, 245, 255, 0.92), rgba(164, 224, 248, 0.86));
+  border-color: #63d3ff;
+  box-shadow: 0 0 12px rgba(105, 218, 255, 0.45), 0 7px 0 rgba(12, 42, 62, 0.65);
+}
+
+.enh-tex-glass {
+  background:
+    linear-gradient(128deg, transparent 22%, rgba(255, 255, 255, 0.68) 28%, transparent 34%, transparent 62%, rgba(255, 255, 255, 0.45) 66%, transparent 72%);
+}
+
+.word-card.enh-steel {
+  background: linear-gradient(155deg, #d7e0e8 0%, #9fb0c0 52%, #c7d3de 100%);
+  border-color: #4d6073;
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.38), 0 7px 0 rgba(18, 26, 35, 0.72);
+}
+
+.enh-tex-steel {
+  background: repeating-linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.12) 0px,
+    rgba(255, 255, 255, 0.12) 2px,
+    rgba(20, 32, 44, 0.08) 2px,
+    rgba(20, 32, 44, 0.08) 5px
+  );
+}
+
+.word-card.enh-gold {
+  background: linear-gradient(145deg, #fff2b2 0%, #f5c84c 52%, #ffe388 100%);
+  border-color: #9e6b09;
+  box-shadow: 0 0 12px rgba(245, 185, 53, 0.48), 0 7px 0 rgba(74, 48, 4, 0.72);
+}
+
+.enh-tex-gold {
+  background: radial-gradient(circle at 25% 22%, rgba(255, 255, 255, 0.52), transparent 55%);
+}
+
+.word-card.enh-lucky {
+  background: linear-gradient(145deg, #e7ffef 0%, #b9f3cf 55%, #e3ffea 100%);
+  border-color: #259e58;
+  box-shadow: 0 0 11px rgba(56, 194, 109, 0.42), 0 7px 0 rgba(12, 56, 30, 0.65);
+}
+
+.enh-tex-lucky {
+  background: radial-gradient(circle at 80% 18%, rgba(245, 224, 92, 0.4), transparent 48%);
+}
+
+.enh-badge {
+  position: absolute;
+  top: 26px;
+  left: 5px;
+  font-family: var(--font-num);
+  font-size: 9px;
+  font-weight: 800;
+  padding: 1px 5px;
+  border-radius: 3px;
+  white-space: nowrap;
+  z-index: 4;
+  border: 1px solid rgba(0, 0, 0, 0.45);
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.3);
+}
+
+.enh-b-glass { background: #146a94; color: #dff8ff; }
+.enh-b-steel { background: #2f3e4d; color: #e9f2fa; }
+.enh-b-gold { background: #8a5600; color: #fff2b0; }
+.enh-b-lucky { background: #1a7a42; color: #d8ffdf; }
+
+/* 结算演出：锚定气泡、玻璃碎裂、手牌压暗与舞台微震 */
+.scoring-top-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 24px;
+}
+
+.card-pop-badge {
+  position: absolute;
+  top: -32px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 3px 9px;
+  border-radius: 6px;
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  font-weight: 900;
+  white-space: nowrap;
+  z-index: 40;
+  border: 2px solid #0b0f13;
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+  animation: badgeBounce 0.34s cubic-bezier(0.2, 1.35, 0.35, 1) forwards;
+}
+
+.joker-pop-badge {
+  position: absolute;
+  bottom: -24px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 8px;
+  border-radius: 5px;
+  font-family: var(--font-num);
+  font-size: 11px;
+  font-weight: 900;
+  white-space: nowrap;
+  z-index: 50;
+  border: 2px solid #0b0f13;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+  animation: badgeBounce 0.34s cubic-bezier(0.2, 1.35, 0.35, 1) forwards;
+}
+
+.tone-chips { background: #1c7be0; color: #fff; }
+.tone-mult { background: #e83e3b; color: #fff; }
+.tone-xmult { background: linear-gradient(90deg, #ff3e9d, #f5b935); color: #120b14; }
+.tone-money { background: #f5b935; color: #1b1404; }
+.tone-bad { background: #46171d; color: #ff9c9a; }
+.tone-neutral { background: #263340; color: var(--cream); }
+
+@keyframes badgeBounce {
+  0% { transform: translate(-50%, 10px) scale(0.55) rotate(-6deg); opacity: 0; }
+  55% { transform: translate(-50%, -6px) scale(1.16) rotate(3deg); opacity: 1; }
+  100% { transform: translate(-50%, 0) scale(1) rotate(0deg); opacity: 1; }
+}
+
+.word-card.active-score {
+  animation: cardTriggerWobble 0.34s cubic-bezier(0.2, 1.25, 0.35, 1);
+  outline: 3px solid #fff;
+  box-shadow: 0 0 26px rgba(93, 178, 255, 0.9);
+  z-index: 25;
+}
+
+@keyframes cardTriggerWobble {
+  0% { transform: translateY(0) scale(1) rotate(0deg); }
+  35% { transform: translateY(-18px) scale(1.1) rotate(-4deg); }
+  70% { transform: translateY(-12px) scale(1.06) rotate(3deg); }
+  100% { transform: translateY(-6px) scale(1.03) rotate(0deg); }
+}
+
+.word-card.shattered {
+  animation: glassShatter 0.55s ease forwards;
+  outline: 3px solid #9be7ff;
+}
+
+@keyframes glassShatter {
+  0% { transform: scale(1.08) rotate(0deg); opacity: 1; filter: brightness(1.8); }
+  25% { transform: scale(1.14) rotate(-8deg); opacity: 0.95; filter: brightness(2.2) hue-rotate(15deg); }
+  55% { transform: scale(0.92) rotate(9deg); opacity: 0.65; filter: saturate(0.2) contrast(1.6); }
+  100% { transform: scale(0.76) translateY(16px) rotate(-14deg); opacity: 0.28; filter: grayscale(0.9) blur(0.6px); }
+}
+
+.word-card.dimmed {
+  opacity: 0.55;
+  filter: saturate(0.75);
+}
+
+.stage-shake {
+  animation: stageMicroShake 0.2s ease;
+}
+
+@keyframes stageMicroShake {
+  0%, 100% { transform: translate(0, 0); }
+  25% { transform: translate(-3px, 2px); }
+  50% { transform: translate(3px, -2px); }
+  75% { transform: translate(-2px, -1px); }
+}
+
+/* 计分盒冲击波 & 爆分火焰 */
+.calc-box {
+  position: relative;
+  overflow: hidden;
+}
+
+.pill-bump {
+  animation: pillImpact 0.24s cubic-bezier(0.2, 1.4, 0.35, 1);
+}
+
+@keyframes pillImpact {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.18); filter: brightness(1.25); }
+  100% { transform: scale(1); }
+}
+
+.calc-live-total {
+  margin-top: 6px;
+  font-size: 16px;
+  font-weight: 900;
+  color: var(--cream);
+  position: relative;
+  z-index: 2;
+}
+
+.calc-live-total.blaze {
+  color: #ffb84d;
+  text-shadow: 0 0 10px rgba(255, 120, 32, 0.9);
+}
+
+.calc-live-total.mega {
+  color: #8ee8ff;
+  text-shadow: 0 0 14px rgba(105, 175, 255, 0.95);
+}
+
+.calc-box.flame-orange {
+  border-color: #ff7a22;
+  box-shadow: 0 0 22px rgba(255, 110, 24, 0.72), inset 0 -18px 26px rgba(255, 92, 18, 0.45);
+}
+
+.calc-box.flame-blue {
+  border-color: #5cd3ff;
+  box-shadow: 0 0 28px rgba(84, 175, 255, 0.88), inset 0 -22px 32px rgba(132, 92, 255, 0.52);
+}
+
+.calc-flames {
+  position: absolute;
+  inset: -4px;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.78;
+  animation: flameFlicker 0.55s steps(4) infinite alternate;
+}
+
+.calc-box.flame-orange .calc-flames {
+  background:
+    radial-gradient(ellipse at 20% 100%, rgba(255, 210, 62, 0.85) 0%, rgba(255, 94, 18, 0.5) 38%, transparent 72%),
+    radial-gradient(ellipse at 52% 105%, rgba(255, 156, 36, 0.88) 0%, rgba(235, 52, 24, 0.48) 42%, transparent 76%),
+    radial-gradient(ellipse at 82% 100%, rgba(255, 210, 62, 0.85) 0%, rgba(255, 94, 18, 0.5) 38%, transparent 72%);
+}
+
+.calc-box.flame-blue .calc-flames {
+  background:
+    radial-gradient(ellipse at 20% 100%, rgba(162, 242, 255, 0.92) 0%, rgba(62, 152, 255, 0.55) 40%, transparent 74%),
+    radial-gradient(ellipse at 52% 105%, rgba(190, 132, 255, 0.92) 0%, rgba(92, 82, 255, 0.52) 44%, transparent 78%),
+    radial-gradient(ellipse at 82% 100%, rgba(162, 242, 255, 0.92) 0%, rgba(62, 152, 255, 0.55) 40%, transparent 74%);
+}
+
+.calc-box > *:not(.calc-flames) {
+  position: relative;
+  z-index: 1;
+}
+
+@keyframes flameFlicker {
+  0% { transform: translateY(2px) scaleY(0.95); opacity: 0.68; }
+  100% { transform: translateY(-4px) scaleY(1.08); opacity: 0.92; }
+}
+
+/* 可点击牌堆磁贴 */
+.stat-tile-btn {
+  cursor: pointer;
+  color: inherit;
+  font-family: inherit;
+  transition: transform 0.12s ease, border-color 0.14s, background 0.14s;
+}
+
+.stat-tile-btn:hover {
+  border-color: var(--gold);
+  background: #1b2835;
+  transform: translateY(-2px);
+}
+
+/* 商店密封补充包货架 & 撕包弹窗 */
+.pack-shelf {
+  display: flex;
+  gap: 12px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+
+.booster-pack-card {
+  position: relative;
+  width: 158px;
+  min-height: 186px;
+  padding: 12px 10px 10px;
+  border-radius: 9px;
+  border: 3px solid var(--gold);
+  background: linear-gradient(160deg, #1d2938 0%, #0e141c 100%);
+  display: flex;
+  flex-direction: column;
+  text-align: center;
+  box-shadow: 0 6px 0 rgba(0, 0, 0, 0.55);
+  overflow: hidden;
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+
+.booster-pack-card:hover:not(.sold) {
+  transform: translateY(-4px) rotate(-1deg);
+  box-shadow: 0 10px 18px rgba(0, 0, 0, 0.55);
+}
+
+.booster-pack-card.sold {
+  opacity: 0.45;
+  filter: grayscale(0.8);
+}
+
+.booster-foil-strip {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 7px;
+  opacity: 0.9;
+}
+
+.booster-glyph {
+  font-size: 32px;
+  font-weight: 800;
+  line-height: 1.1;
+  margin: 4px 0;
+  text-shadow: 0 3px 0 rgba(0, 0, 0, 0.55);
+}
+
+.pack-modal-box {
+  max-width: 780px;
+  border-width: 3px;
+  animation: packRipOpen 0.28s cubic-bezier(0.18, 1.25, 0.32, 1);
+}
+
+@keyframes packRipOpen {
+  0% { transform: scale(0.84) rotate(-2deg); opacity: 0; }
+  100% { transform: scale(1) rotate(0deg); opacity: 1; }
+}
+
+.pack-rip-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+  padding-bottom: 10px;
+  border-bottom: 2px dashed #3a4c5e;
+}
+
+.pack-rip-glyph {
+  font-size: 36px;
+  font-weight: 800;
+  width: 52px;
+  height: 52px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid currentColor;
+}
+
+.pack-card-stage {
+  display: flex;
+  gap: 12px;
+  justify-content: center;
+  flex-wrap: wrap;
+  align-items: stretch;
+}
+
+.pack-joker-pick {
+  width: 210px;
+  min-height: 168px;
+}
+
+.pack-stagger-item {
+  animation: dealCard 0.32s cubic-bezier(0.2, 1.2, 0.3, 1) backwards;
+}
+
+.pack-preview-tray {
+  background: rgba(8, 12, 16, 0.55);
+  border: 2px dashed #4d5f72;
+  border-radius: 8px;
+  padding: 12px;
+}
+
+/* 牌库检视器弹窗 */
+.deck-summary-strip {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.deck-stat-chip {
+  background: #10171f;
+  border: 2px solid #3c4d5e;
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
+.deck-radar {
+  background: rgba(245, 185, 53, 0.1);
+  border: 2px dashed rgba(245, 185, 53, 0.5);
+  border-radius: 6px;
+  padding: 6px 10px;
+  font-size: 12px;
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.deck-radar-pill {
+  background: #2b2110;
+  color: #ffd97d;
+  border: 1px solid #f5b935;
+  border-radius: 4px;
+  padding: 1px 6px;
+  font-weight: 700;
+}
+
+.deck-group-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 46vh;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.deck-group-card {
+  background: #10161d;
+  border: 2px solid #2b3a48;
+  border-radius: 7px;
+  padding: 8px 10px;
+}
+
+.deck-group-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: #f5b935;
+  margin-bottom: 6px;
+}
+
+.deck-mini-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 6px;
+}
+
+.deck-mini-card {
+  background: #18212b;
+  border: 1px solid #324354;
+  border-left-width: 4px;
+  border-radius: 5px;
+  padding: 6px 8px;
+}
+
+.deck-tag {
+  font-family: var(--font-num);
+  font-size: 10px;
+  font-weight: 700;
+  padding: 0 5px;
+  border-radius: 4px;
+  border: 1px solid;
+}
+
+/* 新手教程横幅 & 金光呼吸高亮 */
+.tutorial-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: linear-gradient(90deg, rgba(38, 29, 12, 0.95), rgba(20, 34, 48, 0.94));
+  border: 2px solid var(--gold);
+  box-shadow: 0 0 16px rgba(245, 185, 53, 0.25);
+}
+
+.tutorial-step-pill {
+  background: var(--gold);
+  color: #161005;
+  font-size: 12px;
+  font-weight: 900;
+  padding: 4px 9px;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+
+.tut-glow {
+  animation: tutorialBeacon 1.25s ease-in-out infinite !important;
+  outline: 3px solid #ffe066 !important;
+  z-index: 16;
+}
+
+@keyframes tutorialBeacon {
+  0%, 100% { box-shadow: 0 0 10px rgba(255, 224, 102, 0.55), 0 6px 0 rgba(0, 0, 0, 0.45); }
+  50% { box-shadow: 0 0 26px rgba(255, 224, 102, 0.98), 0 0 42px rgba(245, 185, 53, 0.55), 0 6px 0 rgba(0, 0, 0, 0.45); }
 }

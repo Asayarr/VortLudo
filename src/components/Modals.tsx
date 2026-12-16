@@ -268,6 +268,15 @@ export function SettingsModal() {
             </button>
           </label>
           <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span>结算演出速度（连击弹跳倍速）</span>
+            <button
+              className={`px-btn sm ${settings.scoreSpeed === 2 ? 'gold' : 'blue'}`}
+              onClick={() => updateSettings({ scoreSpeed: settings.scoreSpeed === 1 ? 2 : 1 })}
+            >
+              当前：<span className="num">{settings.scoreSpeed}×</span>（点击切换）
+            </button>
+          </label>
+          <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <span>全部静音</span>
             <input
               type="checkbox"
@@ -351,6 +360,12 @@ export function RoundOverlays() {
             <div>盲注基础赏金：<span className="num" style={{ color: '#f5b935' }}>+${summary.blindReward}</span></div>
             <div>剩余出牌奖励：<span className="num" style={{ color: '#f5b935' }}>+${summary.handsBonus}</span></div>
             <div>金币利息（每 <span className="num">$5</span> 得 <span className="num">$1</span>）：<span className="num" style={{ color: '#f5b935' }}>+${summary.interest}</span></div>
+            {summary.goldCardBonus > 0 && (
+              <div>
+                手牌黄金卡红利（<span className="num">{summary.goldCardCount}</span> 张 × <span className="num">$3</span>）：
+                <span className="num" style={{ color: '#f5b935' }}>+${summary.goldCardBonus}</span>
+              </div>
+            )}
             <div style={{ borderTop: '1px dashed #455868', marginTop: 6, paddingTop: 6, color: '#f5b935', fontWeight: 700 }}>
               本轮共获得：<span className="num">+${summary.totalEarned}</span>
             </div>
@@ -358,6 +373,48 @@ export function RoundOverlays() {
           <button className="px-btn gold" style={{ marginTop: 16, width: '100%' }} onClick={openShop}>
             前往词缀商店 ▶
           </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (phase === 'tutorial_complete') {
+    return (
+      <div className="modal-backdrop">
+        <div className="px-panel modal-box" style={{ textAlign: 'center', maxWidth: 480, borderColor: '#f5b935' }}>
+          <div style={{ fontSize: 13, color: '#38c26d', fontWeight: 700, letterSpacing: 1 }}>
+            DR. ZAMENHOF · DIPLOMO
+          </div>
+          <div style={{ fontSize: 30, fontWeight: 800, color: '#f5b935', marginTop: 4 }}>
+            ★ 新手教程满分毕业！★
+          </div>
+          <div style={{ fontSize: 14, color: '#dce6ef', margin: '10px 0 14px', lineHeight: 1.6 }}>
+            你已经掌握了反义对决、同根词族爆发、小丑左右排序、玻璃/钢铁/黄金材质、撕补充包修牌瘦身与跳关标签博弈！
+          </div>
+          <div
+            style={{
+              background: '#10161c',
+              border: '2px dashed #4d6274',
+              borderRadius: 6,
+              padding: 10,
+              fontSize: 12,
+              color: '#b4bec7',
+              marginBottom: 16,
+              textAlign: 'left',
+              lineHeight: 1.7,
+            }}
+          >
+            <div>• 小提示：对局中随时点左侧「牌堆」按钮，可打开牌库检视器算牌与查词族雷达。</div>
+            <div>• 商店里多留意「魔导修牌包」，用瘦身剪刀删掉散词，凑 4 同根核弹超容易！</div>
+          </div>
+          <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
+            <button className="px-btn green" onClick={startNewRun}>
+              开启第一局正式牌局！
+            </button>
+            <button className="px-btn" onClick={goTitle}>
+              返回标题
+            </button>
+          </div>
         </div>
       </div>
     );

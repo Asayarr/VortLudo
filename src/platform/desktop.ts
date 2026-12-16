@@ -13,7 +13,7 @@ export async function loadSaveRaw(): Promise<string> {
       return '';
     }
   }
-  return localStorage.getItem(LS_KEY) ?? '';
+  return typeof localStorage !== 'undefined' ? (localStorage.getItem(LS_KEY) ?? '') : '';
 }
 
 export async function writeSaveRaw(payload: string): Promise<void> {
@@ -25,7 +25,7 @@ export async function writeSaveRaw(payload: string): Promise<void> {
     }
     return;
   }
-  localStorage.setItem(LS_KEY, payload);
+  if (typeof localStorage !== 'undefined') localStorage.setItem(LS_KEY, payload);
 }
 
 async function win() {

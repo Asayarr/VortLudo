@@ -16,11 +16,13 @@ export function defaultSave(): SaveData {
       lang: 'zh',
       autoSpeak: true,
       speechSpeed: 102,
+      scoreSpeed: 1,
     },
     stats: { runs: 0, bestAnte: 0, bestHand: 0, answered: 0, correct: 0 },
     seenJokers: [],
     customWords: [],
     enabledThemes: [...ALL_THEMES],
+    tutorialCompleted: false,
   };
 }
 
@@ -86,6 +88,7 @@ export function parseSave(raw: string | null | undefined): SaveData {
       lang: (s.lang === 'eo' ? 'eo' : 'zh') as Lang,
       autoSpeak: bool(s.autoSpeak, def.settings.autoSpeak),
       speechSpeed: Math.min(160, Math.max(70, Math.round(num(s.speechSpeed, def.settings.speechSpeed)))),
+      scoreSpeed: s.scoreSpeed === 2 ? 2 : 1,
     },
     stats: {
       runs: num(st.runs, 0),
@@ -97,5 +100,6 @@ export function parseSave(raw: string | null | undefined): SaveData {
     seenJokers,
     customWords,
     enabledThemes,
+    tutorialCompleted: bool(data.tutorialCompleted, false),
   };
 }

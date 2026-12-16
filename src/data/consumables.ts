@@ -46,7 +46,46 @@ export const CONSUMABLES: ConsumableDef[] = [
     price: 3,
     needsSelection: false,
   },
+  {
+    id: 'forvisilo',
+    glyph: '✂',
+    name: 'Forviŝilo',
+    zh: '瘦身剪刀',
+    desc: '永久移除选中的 1~2 张词卡，精炼牌库更易凑同根大牌',
+    price: 4,
+    needsSelection: true,
+    maxSelect: 2,
+  },
+  {
+    id: 'vitro',
+    glyph: '◇',
+    name: 'Vitro',
+    zh: '玻璃淬炼',
+    desc: '将选中的 1 张牌镀为玻璃卡（答对 ×2，答错必碎 / 答对 25% 碎裂）',
+    price: 4,
+    needsSelection: true,
+  },
+  {
+    id: 'stalo',
+    glyph: '▣',
+    name: 'Ŝtalo',
+    zh: '钢铁锻造',
+    desc: '将选中的 1 张牌锻为钢铁卡（留在手牌未打出时，每次结算触发 ×1.5）',
+    price: 4,
+    needsSelection: true,
+  },
+  {
+    id: 'oro',
+    glyph: '★',
+    name: 'Oro',
+    zh: '炼金点石',
+    desc: '将选中的 1 张牌点化为黄金卡（留在手牌过关时，每张额外获得 +$3）',
+    price: 3,
+    needsSelection: true,
+  },
 ];
+
+export const MIN_DECK_SIZE = 8;
 
 export const CONSUMABLE_BY_ID: Record<ConsumableId, ConsumableDef> = Object.fromEntries(
   CONSUMABLES.map((c) => [c.id, c]),

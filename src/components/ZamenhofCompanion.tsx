@@ -1,6 +1,7 @@
 import { memo, useEffect, useMemo, useState, type ReactElement } from 'react';
 import { useGameStore } from '@/engine/runStore';
 import { evaluateHand } from '@/engine/evaluateHand';
+import { TUTORIAL_META } from '@/engine/tutorial';
 import { getWord } from '@/data/vocab';
 import { sfx } from '@/audio/sfx';
 
@@ -139,6 +140,7 @@ export function ZamenhofCompanion({ compact = false }: { compact?: boolean }) {
   const selected = useGameStore((s) => s.selected);
   const quiz = useGameStore((s) => s.quiz);
   const playback = useGameStore((s) => s.playback);
+  const tutorialStep = useGameStore((s) => s.tutorialStep);
 
   const [blink, setBlink] = useState(false);
   const [talk, setTalk] = useState(false);
@@ -156,6 +158,12 @@ export function ZamenhofCompanion({ compact = false }: { compact?: boolean }) {
 
   // 根据当前局势动态算出柴门霍夫的心情与台词
   const autoState = useMemo((): { mood: ZamenhofMood; line: string } => {
+    if (phase === 'tutorial_complete') {
+      return { mood: 'happy', line: 'Bonege, diplomiĝinto! 新手训练满分毕业，正式牌桌见！' };
+    }
+    if (tutorialStep && phase !== 'quiz' && phase !== 'scoring' && phase !== 'round_clear') {
+      return { mood: 'happy', line: TUTORIAL_META[tutorialStep].zamenhofLine };
+    }
     if (phase === 'title') {
       return { mood: 'happy', line: 'Saluton! 我是柴门霍夫，来搓两把世界语牌局吧！' };
     }
@@ -199,7 +207,7 @@ export function ZamenhofCompanion({ compact = false }: { compact?: boolean }) {
       return { mood: 'thinking', line: `小心 Boss「${blind.zh}」的特殊规则！` };
     }
     return { mood: 'idle', line: '点我可看世界语冷知识～挑 1-4 张牌出击！' };
-  }, [phase, blind, hand, selected, quiz, playback]);
+  }, [phase, blind, hand, selected, quiz, playback, tutorialStep]);
 
   const activeLine = pokeLine ?? autoState.line;
   const activeMood: ZamenhofMood = pokeLine ? 'happy' : autoState.mood;

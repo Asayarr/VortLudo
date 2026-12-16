@@ -21,6 +21,7 @@ export function SidebarHud() {
   const drawPile = useGameStore((s) => s.drawPile);
   const deck = useGameStore((s) => s.deck);
   const lang = useGameStore((s) => s.save.settings.lang);
+  const lowPower = useGameStore((s) => s.save.settings.lowPower);
   const setModal = useGameStore((s) => s.setModal);
   const goTitle = useGameStore((s) => s.goTitle);
 
@@ -56,6 +57,16 @@ export function SidebarHud() {
         : '答对词义即可结算';
 
   const pct = Math.min(100, Math.round((score / Math.max(1, blind.target)) * 100));
+  const liveProd = Math.floor(displayChips * displayMult);
+  const isScoringLive = Boolean(playback && liveProd > 0);
+  const flameLevel =
+    isScoringLive && !lowPower
+      ? liveProd >= blind.target * 2 || liveProd >= 1200
+        ? 2
+        : liveProd >= blind.target || liveProd >= 400
+          ? 1
+          : 0
+      : 0;
 
   return (
     <aside className="px-panel sidebar">
@@ -84,7 +95,8 @@ export function SidebarHud() {
         </div>
       </div>
 
-      <div className={`calc-box ${playback && !playback.done ? 'hot' : ''}`}>
+      <div className={`calc-box ${playback && !playback.done ? 'hot' : ''} ${flameLevel === 2 ? 'flame-blue' : flameLevel === 1 ? 'flame-orange' : ''}`}>
+        {flameLevel > 0 && <div className="calc-flames" aria-hidden />}
         <div className="calc-rank-name">
           {rankTitle}
           {activeLevel > 1 && (
@@ -95,10 +107,19 @@ export function SidebarHud() {
         </div>
         <div className="calc-rank-sub">{rankSub}</div>
         <div className="calc-formula">
-          <div className="pill-chips">{displayChips}</div>
+          <div key={`c-${displayChips}`} className={`pill-chips ${playback ? 'pill-bump' : ''}`}>
+            {displayChips}
+          </div>
           <span className="pill-x">×</span>
-          <div className="pill-mult">{displayMult}</div>
+          <div key={`m-${displayMult}`} className={`pill-mult ${playback ? 'pill-bump' : ''}`}>
+            {displayMult}
+          </div>
         </div>
+        {isScoringLive && (
+          <div className={`calc-live-total num ${flameLevel === 2 ? 'mega' : flameLevel === 1 ? 'blaze' : ''}`}>
+            = {liveProd}
+          </div>
+        )}
       </div>
 
       <div className="stat-grid">
@@ -114,12 +135,17 @@ export function SidebarHud() {
           <div className="stat-label">{tr(lang, 'money')}</div>
           <div className="stat-val gold">${money}</div>
         </div>
-        <div className="stat-tile">
-          <div className="stat-label">{tr(lang, 'deck')}</div>
+        <button
+          type="button"
+          className="stat-tile stat-tile-btn"
+          onClick={() => setModal('deck')}
+          title="点击检视完整牌库、花色与词族分布"
+        >
+          <div className="stat-label">{tr(lang, 'deck')} ▸</div>
           <div className="stat-val">
             {drawPile.length}/{deck.length}
           </div>
-        </div>
+        </button>
       </div>
 
       <div className="sidebar-btns">

@@ -1,24 +1,24 @@
 import { JOKER_BY_ID } from '@/data/jokers';
 import { CONSUMABLE_BY_ID } from '@/data/consumables';
 import { PLANET_BY_RANK } from '@/data/planets';
+import { BOOSTER_PACK_BY_ID } from '@/data/packs';
 import { shopPrice, useGameStore } from '@/engine/runStore';
 import { tr } from '@/i18n/strings';
-import { WordCard } from './WordCard';
 
 export function ShopView() {
   const shop = useGameStore((s) => s.shop);
   const money = useGameStore((s) => s.money);
   const handLevels = useGameStore((s) => s.handLevels);
+  const tutorialStep = useGameStore((s) => s.tutorialStep);
   const lang = useGameStore((s) => s.save.settings.lang);
   const buyJoker = useGameStore((s) => s.buyJoker);
   const buyConsumable = useGameStore((s) => s.buyConsumable);
   const buyPlanet = useGameStore((s) => s.buyPlanet);
-  const pickPackCard = useGameStore((s) => s.pickPackCard);
+  const buyPack = useGameStore((s) => s.buyPack);
   const rerollShop = useGameStore((s) => s.rerollShop);
   const nextBlind = useGameStore((s) => s.nextBlind);
 
   if (!shop) return null;
-  const packCost = shopPrice(3, shop.halfPrice);
 
   return (
     <div className="px-panel" style={{ padding: 14, flex: 1, display: 'flex', flexDirection: 'column', overflowY: 'auto' }}>
@@ -38,7 +38,10 @@ export function ShopView() {
           <button className="px-btn gold sm" disabled={money < shop.rerollCost} onClick={rerollShop}>
             {tr(lang, 'reroll')} (<span className="num">${shop.rerollCost}</span>)
           </button>
-          <button className="px-btn green" onClick={nextBlind}>
+          <button
+            className={`px-btn green ${tutorialStep === 'shop_ready' ? 'tut-glow' : ''}`}
+            onClick={nextBlind}
+          >
             {tr(lang, 'nextBlind')}
           </button>
         </div>
@@ -52,8 +55,9 @@ export function ShopView() {
             {shop.jokers.map((offer, idx) => {
               const def = JOKER_BY_ID[offer.id];
               const cost = shopPrice(def.price, shop.halfPrice);
+              const tutHighlight = tutorialStep === 'shop_jokers' && !offer.sold;
               return (
-                <div key={`${offer.id}-${idx}`} className="shop-joker-item">
+                <div key={`${offer.id}-${idx}`} className={`shop-joker-item ${tutHighlight ? 'tut-glow' : ''}`}>
                   <div>
                     <div style={{ fontSize: 20, fontWeight: 700, color: '#f5b935' }}>{def.glyph}</div>
                     <div style={{ fontWeight: 700, fontSize: 13 }}>
@@ -106,22 +110,45 @@ export function ShopView() {
 
         <div className="shop-section" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div>
-            <div style={{ fontWeight: 700, fontSize: 14 }}>
-              词书补充包（<span className="num">${packCost}</span> · 3 选 1 加入牌库）
+            <div style={{ fontWeight: 700, fontSize: 14, color: '#f5b935' }}>
+              密封补充包 Pakoj（撕开开盲盒 / 现场改造牌库！）
             </div>
-            {shop.packBought ? (
-              <div style={{ fontSize: 12, color: '#38c26d', marginTop: 8 }}>本轮已挑选新词卡！</div>
-            ) : (
-              <div style={{ display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
-                {shop.packChoices.map((card) => (
-                  <WordCard key={card.uid} card={card} revealZh onClick={() => pickPackCard(card.uid)} />
-                ))}
-              </div>
-            )}
+            <div className="pack-shelf">
+              {shop.packs.map((offer, idx) => {
+                const def = BOOSTER_PACK_BY_ID[offer.id];
+                const cost = shopPrice(def.price, shop.halfPrice);
+                const tutPack = tutorialStep === 'shop_pack' && offer.id === 'rulajpako' && !offer.sold;
+                return (
+                  <div
+                    key={`${offer.id}-${idx}`}
+                    className={`booster-pack-card ${offer.sold ? 'sold' : ''} ${tutPack ? 'tut-glow' : ''}`}
+                    style={{ borderColor: def.accent }}
+                  >
+                    <div className="booster-foil-strip" style={{ background: def.accent }} />
+                    <div className="booster-glyph" style={{ color: def.accent }}>
+                      {def.glyph}
+                    </div>
+                    <div style={{ fontWeight: 800, fontSize: 14 }}>{def.zh}</div>
+                    <div style={{ fontSize: 10, color: '#9eb0c0', letterSpacing: 0.6 }}>{def.eo}</div>
+                    <div style={{ fontSize: 11, color: '#d7e2ec', marginTop: 4, lineHeight: 1.35, flex: 1 }}>
+                      {def.desc}
+                    </div>
+                    <button
+                      className="px-btn sm gold"
+                      style={{ width: '100%', marginTop: 8 }}
+                      disabled={offer.sold || money < cost}
+                      onClick={() => buyPack(idx)}
+                    >
+                      {offer.sold ? '已拆封' : <>撕开 <span className="num">${cost}</span></>}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
           </div>
 
           <div style={{ borderTop: '2px dashed #364757', paddingTop: 10 }}>
-            <div style={{ fontWeight: 700, fontSize: 14, color: '#d5a8ff' }}>构词卷轴（买进顶部槽，对局中使用）</div>
+            <div style={{ fontWeight: 700, fontSize: 14, color: '#d5a8ff' }}>构词与修牌卷轴（买进顶部槽，对局中使用）</div>
             <div className="shop-offers">
               {shop.consumables.map((offer, idx) => {
                 const def = CONSUMABLE_BY_ID[offer.id];
@@ -130,7 +157,7 @@ export function ShopView() {
                   <div
                     key={`${offer.id}-${idx}`}
                     className="shop-joker-item"
-                    style={{ borderColor: '#7d4cb8', background: '#211730', width: 142 }}
+                    style={{ borderColor: '#7d4cb8', background: '#211730', width: 152 }}
                   >
                     <div>
                       <div style={{ fontSize: 18, fontWeight: 700, color: '#d5a8ff' }}>{def.glyph}</div>

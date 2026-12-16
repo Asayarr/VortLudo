@@ -5,7 +5,8 @@ import { useGameStore } from '@/engine/runStore';
 export function JokerBar() {
   const jokers = useGameStore((s) => s.jokers);
   const consumables = useGameStore((s) => s.consumables);
-  const activeJokerId = useGameStore((s) => s.playback?.activeJokerId ?? null);
+  const playback = useGameStore((s) => s.playback);
+  const activeJokerId = playback?.activeJokerId ?? null;
   const phase = useGameStore((s) => s.phase);
   const moveJoker = useGameStore((s) => s.moveJoker);
   const sellJoker = useGameStore((s) => s.sellJoker);
@@ -24,12 +25,18 @@ export function JokerBar() {
         {jokers.map((id, idx) => {
           const def = JOKER_BY_ID[id];
           const refund = Math.max(1, Math.floor(def.price / 2));
+          const isTriggered = activeJokerId === id && playback && !playback.done;
           return (
             <div
               key={`${id}-${idx}`}
-              className={`joker-card ${def.rarity} ${activeJokerId === id ? 'trigger' : ''}`}
+              className={`joker-card ${def.rarity} ${isTriggered ? 'trigger' : ''}`}
               title={`${def.name} (${def.zh})\n${def.desc}`}
             >
+              {isTriggered && (
+                <div key={playback.stepIndex} className={`joker-pop-badge tone-${playback.floatingTone}`}>
+                  {playback.floatingText}
+                </div>
+              )}
               <div className="joker-glyph">{def.glyph}</div>
               <div className="joker-zh">{def.zh}</div>
               <div style={{ fontSize: 9, color: '#b4bec7', lineHeight: 1.2 }}>

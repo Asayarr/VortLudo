@@ -89,10 +89,36 @@ export const sfx = {
     tone(f, 0.095, 'square', 0.44);
     tone(f * 2, 0.065, 'triangle', 0.25, 0.01);
   },
-  mult: () => tone(220, 0.17, 'sawtooth', 0.48, 0, 440),
-  xmult: () => {
-    tone(330, 0.09, 'sawtooth', 0.48);
-    tone(660, 0.2, 'sawtooth', 0.52, 0.07, 990);
+  /** 连击倍率：随步数升调更上头 */
+  mult: (i = 0) => {
+    const f = semis(220, Math.min(i, 16));
+    tone(f, 0.17, 'sawtooth', 0.48, 0, f * 2);
+  },
+  /** 连击乘倍：双声部上冲 */
+  xmult: (i = 0) => {
+    const f = semis(330, Math.min(i, 16));
+    tone(f, 0.09, 'sawtooth', 0.5);
+    tone(f * 2, 0.21, 'sawtooth', 0.54, 0.065, f * 3);
+  },
+  /** 玻璃卡碎裂：清脆高频爆裂 + 玻璃碴坠落 */
+  shatter: () => {
+    noise(0.16, 0.72, 0, 5200);
+    noise(0.24, 0.48, 0.05, 3100);
+    tone(2200, 0.07, 'triangle', 0.35, 0, 980);
+    tone(1680, 0.09, 'square', 0.26, 0.045, 620);
+    tone(1240, 0.12, 'triangle', 0.22, 0.09, 410);
+  },
+  /** 撕开补充包卡袋：撕纸刷声 + 闪光和弦 */
+  packRip: () => {
+    noise(0.18, 0.68, 0, 2600);
+    noise(0.12, 0.45, 0.09, 4200);
+    [523, 659, 784, 1047].forEach((f, idx) => tone(f, 0.12, 'triangle', 0.32, 0.1 + idx * 0.045));
+  },
+  /** 计分盒爆分点燃火焰：低频呼啸 + 火花噼啪 */
+  ignite: () => {
+    noise(0.35, 0.58, 0, 620);
+    tone(140, 0.28, 'sawtooth', 0.4, 0, 320);
+    tone(880, 0.11, 'triangle', 0.24, 0.06, 1320);
   },
   fizzle: () => tone(200, 0.2, 'triangle', 0.45, 0, 110),
   right: () => {

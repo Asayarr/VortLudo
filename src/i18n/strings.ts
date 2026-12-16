@@ -4,6 +4,7 @@ export const STRINGS = {
   zh: {
     brandSub: 'ESPERANTA KARTO-LUDO · 世界语小丑牌',
     startRun: '开始新牌局 (EKI!)',
+    startTutorial: '新手教程 (Lernilo)',
     vortaro: '词典图鉴',
     handDemo: '牌型演示',
     enabledThemes: '启用的主题卡包：',
@@ -44,8 +45,9 @@ export const STRINGS = {
     topbarHint: '世界语词游 · Ctrl+Alt+H 老板键 · F8 置顶 · F11 全屏',
   },
   eo: {
-    brandSub: 'ESPERANTA KARTO-LUDO · v1.0',
+    brandSub: 'ESPERANTA KARTO-LUDO · v1.1',
     startRun: 'NOVA LUDO (EKI!)',
+    startTutorial: 'Lernilo (教程)',
     vortaro: 'Vortaro',
     handDemo: 'Kombinoj',
     enabledThemes: 'Aktivaj kartpakoj:',

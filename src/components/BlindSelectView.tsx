@@ -1,4 +1,5 @@
 import { BOSSES, getBlind, MAX_ANTE } from '@/engine/blinds';
+import { getTutorialBlind } from '@/engine/tutorial';
 import { SKIP_TAG_BY_ID } from '@/data/tags';
 import { useGameStore } from '@/engine/runStore';
 import { tr } from '@/i18n/strings';
@@ -9,12 +10,13 @@ export function BlindSelectView() {
   const skipTags = useGameStore((s) => s.skipTags);
   const skippedIndices = useGameStore((s) => s.skippedIndices);
   const bossWeakened = useGameStore((s) => s.bossWeakened);
+  const tutorialStep = useGameStore((s) => s.tutorialStep);
   const lang = useGameStore((s) => s.save.settings.lang);
   const startCurrentBlind = useGameStore((s) => s.startCurrentBlind);
   const skipCurrentBlind = useGameStore((s) => s.skipCurrentBlind);
 
   const blinds = [0, 1, 2].map((idx) => {
-    const b = getBlind(ante, idx);
+    const b = tutorialStep !== null ? getTutorialBlind(idx) : getBlind(ante, idx);
     if (b.kind === 'boss' && bossWeakened) {
       return { ...b, target: Math.round(b.target * 0.75) };
     }
@@ -106,11 +108,19 @@ export function BlindSelectView() {
               </div>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: 7, marginTop: 12 }}>
-                <button className="px-btn green" disabled={!isCurrent} onClick={startCurrentBlind}>
+                <button
+                  className={`px-btn green ${tutorialStep !== null && isCurrent && idx === 2 ? 'tut-glow' : ''}`}
+                  disabled={!isCurrent}
+                  onClick={startCurrentBlind}
+                >
                   {tr(lang, 'fightBlind')}
                 </button>
                 {idx < 2 ? (
-                  <button className="px-btn sm gold" disabled={!isCurrent} onClick={skipCurrentBlind}>
+                  <button
+                    className={`px-btn sm gold ${tutorialStep === 'blind_skip' && isCurrent ? 'tut-glow' : ''}`}
+                    disabled={!isCurrent}
+                    onClick={skipCurrentBlind}
+                  >
                     {tr(lang, 'skipBlind')}
                   </button>
                 ) : (

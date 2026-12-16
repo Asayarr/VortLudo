@@ -11,7 +11,11 @@ import { ShopView } from './components/ShopView';
 import { BlindSelectView } from './components/BlindSelectView';
 import { VortaroModal } from './components/VortaroModal';
 import { HelpModal, RoundOverlays, SettingsModal } from './components/Modals';
+import { BoosterPackModal } from './components/BoosterPackModal';
+import { DeckModal } from './components/DeckModal';
+import { TutorialBanner } from './components/TutorialBanner';
 import { useGameStore } from './engine/runStore';
+import { isTutorialHighlightedCard } from './engine/tutorial';
 import { tr } from './i18n/strings';
 
 export function App() {
@@ -25,6 +29,7 @@ export function App() {
   const discardsLeft = useGameStore((s) => s.discardsLeft);
   const playback = useGameStore((s) => s.playback);
   const sortMode = useGameStore((s) => s.sortMode);
+  const tutorialStep = useGameStore((s) => s.tutorialStep);
   const toast = useGameStore((s) => s.toast);
 
   const toggleSelect = useGameStore((s) => s.toggleSelect);
@@ -32,21 +37,43 @@ export function App() {
   const startPlay = useGameStore((s) => s.startPlay);
   const discardSelected = useGameStore((s) => s.discardSelected);
   const toggleSort = useGameStore((s) => s.toggleSort);
+  const toggleScoreSpeed = useGameStore((s) => s.toggleScoreSpeed);
 
   const palette = BackdropPalette(phase, blind.kind);
 
-  // 逐拍结算动画定时器
+  // 逐拍结算动画定时器（支持 1× / 2× 倍速）
   const tickScoringStep = useGameStore((s) => s.tickScoringStep);
   const finishScoring = useGameStore((s) => s.finishScoring);
   useEffect(() => {
     if (phase !== 'scoring' || !playback) return;
-    const ms = playback.done ? 900 : playback.stepIndex < 0 ? 320 : 420;
+    const fast = settings.scoreSpeed === 2;
+    const ms = playback.done
+      ? fast
+        ? 480
+        : 900
+      : playback.stepIndex < 0
+        ? fast
+          ? 180
+          : 320
+        : playback.activeKind === 'shatter'
+          ? fast
+            ? 340
+            : 580
+          : fast
+            ? 220
+            : 430;
     const t = setTimeout(() => {
       if (playback.done) finishScoring();
       else tickScoringStep();
     }, ms);
     return () => clearTimeout(t);
-  }, [phase, playback, tickScoringStep, finishScoring]);
+  }, [phase, playback, settings.scoreSpeed, tickScoringStep, finishScoring]);
+
+  const stageShake =
+    !settings.lowPower &&
+    Boolean(playback && !playback.done && (playback.floatingTone === 'xmult' || playback.activeKind === 'shatter'));
+
+  const bottomCards = playback ? playback.heldHand : hand;
 
   return (
     <>
@@ -62,7 +89,8 @@ export function App() {
           <div className="table-layout">
             <SidebarHud />
 
-            <main className="stage">
+            <main key={stageShake ? `shake-${playback?.stepIndex}` : 'steady'} className={`stage ${stageShake ? 'stage-shake' : ''}`}>
+              <TutorialBanner />
               <JokerBar />
 
               {phase === 'shop' ? (
@@ -74,17 +102,50 @@ export function App() {
                   <section className="arena-center">
                     {playback ? (
                       <>
-                        <div className={`floating-banner ${playback.floatingTone}`}>{playback.floatingText}</div>
+                        <div className="scoring-top-row">
+                          <div
+                            className={`floating-banner ${playback.floatingTone}`}
+                            style={{ cursor: 'pointer', marginBottom: 0 }}
+                            onClick={() => (playback.done ? finishScoring() : tickScoringStep())}
+                            title="点击可立即推进下一拍结算"
+                          >
+                            {playback.floatingText}
+                          </div>
+                          <button
+                            className={`px-btn sm ${settings.scoreSpeed === 2 ? 'gold' : ''}`}
+                            onClick={toggleScoreSpeed}
+                            title="切换结算动画倍速 (1× / 2×)"
+                          >
+                            <span className="num">{settings.scoreSpeed}×</span> 速度
+                          </button>
+                        </div>
                         <div className="played-row">
-                          {playback.played.map((p) => (
-                            <WordCard
-                              key={p.card.uid}
-                              card={p.card}
-                              revealZh
-                              activeScore={playback.activeUid === p.card.uid}
-                              fizzled={!p.correct}
-                            />
-                          ))}
+                          {playback.played.map((p) => {
+                            const isActive =
+                              !playback.done &&
+                              playback.activeUid === p.card.uid &&
+                              playback.activeSource !== 'hand';
+                            const isShattered = playback.shatteredUids.includes(p.card.uid);
+                            return (
+                              <WordCard
+                                key={p.card.uid}
+                                card={p.card}
+                                revealZh
+                                activeScore={isActive}
+                                fizzled={!p.correct && !isShattered}
+                                shattered={isShattered}
+                                popBadge={
+                                  isActive
+                                    ? {
+                                        text: playback.floatingText,
+                                        tone: playback.floatingTone,
+                                        key: playback.stepIndex,
+                                      }
+                                    : null
+                                }
+                              />
+                            );
+                          })}
                         </div>
                       </>
                     ) : (
@@ -98,18 +159,37 @@ export function App() {
 
                   <section className="hand-zone">
                     <div className="hand-fan">
-                      {hand.map((card, i) => {
-                        const mid = (hand.length - 1) / 2;
+                      {bottomCards.map((card, i) => {
+                        const mid = (bottomCards.length - 1) / 2;
                         const dist = i - mid;
+                        const isHeldTrigger = Boolean(
+                          playback &&
+                            !playback.done &&
+                            playback.activeSource === 'hand' &&
+                            playback.activeUid === card.uid,
+                        );
+                        const isDimmed = Boolean(playback && !isHeldTrigger);
                         return (
                           <WordCard
                             key={card.uid}
                             card={card}
-                            selected={selected.includes(card.uid)}
-                            hotkey={i + 1}
+                            selected={!playback && selected.includes(card.uid)}
+                            activeScore={isHeldTrigger}
+                            dimmed={isDimmed}
+                            tutorialGlow={!playback && isTutorialHighlightedCard(tutorialStep, card.wordId)}
+                            popBadge={
+                              isHeldTrigger && playback
+                                ? {
+                                    text: playback.floatingText,
+                                    tone: playback.floatingTone,
+                                    key: playback.stepIndex,
+                                  }
+                                : null
+                            }
+                            hotkey={playback ? undefined : i + 1}
                             fanAngle={dist * 3.2}
                             fanOffsetY={Math.abs(dist) * 4.5}
-                            onClick={() => toggleSelect(card.uid)}
+                            onClick={playback ? undefined : () => toggleSelect(card.uid)}
                           />
                         );
                       })}
@@ -130,10 +210,10 @@ export function App() {
                       >
                         {tr(settings.lang, 'discard')}
                       </button>
-                      <button className="px-btn sm" disabled={selected.length === 0} onClick={clearSelection}>
+                      <button className="px-btn sm" disabled={phase !== 'play' || selected.length === 0} onClick={clearSelection}>
                         {tr(settings.lang, 'clearSel')}
                       </button>
-                      <button className="px-btn sm" onClick={toggleSort}>
+                      <button className="px-btn sm" disabled={phase !== 'play'} onClick={toggleSort}>
                         {sortMode === 'pos' ? tr(settings.lang, 'sortPos') : tr(settings.lang, 'sortTheme')}
                       </button>
                     </div>
@@ -146,6 +226,8 @@ export function App() {
       </div>
 
       <QuizModal />
+      <BoosterPackModal />
+      <DeckModal />
       <VortaroModal />
       <HelpModal />
       <SettingsModal />
