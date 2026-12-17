@@ -371,6 +371,12 @@ export const useGameStore = create<GameStore>((set, get) => {
     async init() {
       const raw = await loadSaveRaw();
       const save = parseSave(raw);
+      if (typeof window !== 'undefined' && typeof window.location !== 'undefined') {
+        const ql = new URLSearchParams(window.location.search).get('lang');
+        if (ql === 'eo' || ql === 'zh') {
+          save.settings.lang = ql;
+        }
+      }
       registerCustomWords(save.customWords);
       setAudio(save.settings.volume, save.settings.muted);
       setSpeechAudio(save.settings.volume, save.settings.muted, save.settings.speechSpeed);

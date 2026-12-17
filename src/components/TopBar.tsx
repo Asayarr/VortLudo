@@ -33,11 +33,13 @@ export function TopBar() {
     }
   };
 
+  const desktopMode = isTauri();
+
   return (
     <header className="topbar">
       <div className="topbar-drag" data-tauri-drag-region>
         <span className="topbar-brand">★ VORTLUDO</span>
-        <span className="topbar-hint">{tr(lang, 'topbarHint')}</span>
+        <span className="topbar-hint">{tr(lang, desktopMode ? 'topbarHint' : 'topbarHintWeb')}</span>
       </div>
       <div className="topbar-actions">
         <button
@@ -64,20 +66,22 @@ export function TopBar() {
         >
           {bgmMuted ? tr(lang, 'musicOff') : tr(lang, 'musicOn')}
         </button>
-        <button className={`top-btn ${alwaysOnTop ? 'active' : ''}`} onClick={onToggleTop} title="切换窗口置顶 (F8)">
-          {alwaysOnTop ? tr(lang, 'pinOn') : tr(lang, 'pinOff')}
-        </button>
+        {desktopMode && (
+          <button className={`top-btn ${alwaysOnTop ? 'active' : ''}`} onClick={onToggleTop} title="切换窗口置顶 (F8)">
+            {alwaysOnTop ? tr(lang, 'pinOn') : tr(lang, 'pinOff')}
+          </button>
+        )}
         <button className="top-btn" onClick={onToggleFull} title="全屏/小窗 (F11)">
           {tr(lang, 'fullscreen')}
         </button>
         <button className="top-btn" onClick={() => setModal('settings')} title="设置">
           {tr(lang, 'settingsBtn')}
         </button>
-        <button className="top-btn" onClick={onHide} title="隐藏到托盘 (F9)">
-          {tr(lang, 'hide')}
-        </button>
-        {isTauri() && (
+        {desktopMode ? (
           <>
+            <button className="top-btn" onClick={onHide} title="隐藏到托盘 (F9)">
+              {tr(lang, 'hide')}
+            </button>
             <button className="top-btn" onClick={() => void desktop.minimize()} title="最小化">
               _
             </button>
@@ -85,6 +89,17 @@ export function TopBar() {
               ×
             </button>
           </>
+        ) : (
+          <a
+            className="top-btn"
+            href="https://github.com/Asayarr/VortLudo/releases/latest"
+            target="_blank"
+            rel="noreferrer"
+            style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center' }}
+            title="下载 4MB 纯离线 Windows 桌面端（带 F9 老板键与置顶）"
+          >
+            {tr(lang, 'desktopDl')}
+          </a>
         )}
       </div>
     </header>

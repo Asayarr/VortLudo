@@ -4,6 +4,7 @@ import { fileURLToPath, URL } from 'node:url';
 
 // Tauri 期望固定端口，开发时不要自动换端口
 export default defineConfig({
+  base: './',
   plugins: [react()],
   clearScreen: false,
   resolve: {

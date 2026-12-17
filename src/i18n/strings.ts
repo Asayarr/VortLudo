@@ -42,7 +42,9 @@ export const STRINGS = {
     pinOff: '置顶',
     fullscreen: '全屏',
     hide: '藏',
+    desktopDl: '桌面版',
     topbarHint: '世界语词游 · Ctrl+Alt+H 老板键 · F8 置顶 · F11 全屏',
+    topbarHintWeb: '世界语词游 Web 版 · 本地浏览器自动存档 · F11 全屏',
   },
   eo: {
     brandSub: 'ESPERANTA KARTO-LUDO · v1.2',
@@ -85,7 +87,9 @@ export const STRINGS = {
     pinOff: 'Fiksi',
     fullscreen: 'Plenekr',
     hide: 'Kaŝi',
+    desktopDl: 'Labortablo',
     topbarHint: 'VortLudo · Ctrl+Alt+H Kaŝi · F8 Fiksi · F11 Plenekrano',
+    topbarHintWeb: 'VortLudo Retpaĝa Versio · Loka retumila konservo · F11 Plenekrano',
   },
 } as const;
 

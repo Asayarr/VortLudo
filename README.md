@@ -4,15 +4,16 @@
 
 # VortLudo · 世界语《小丑牌》
 
-**Esperanta Karto-Ludo** — 一款 100% 离线、暗黑像素牌桌风的世界语单词卡牌肉鸽（Windows x64 桌面端）
+**Esperanta Karto-Ludo** — 一款 100% 本地离线可玩、暗黑像素牌桌风的世界语单词卡牌肉鸽（在线网页版 & Windows x64 桌面端）
 
+[![Play Online](https://img.shields.io/badge/Play%20Online-GitHub%20Pages-38c26d?style=flat-square)](https://asayarr.github.io/VortLudo/)
 [![Release](https://img.shields.io/github/v/release/Asayarr/VortLudo?style=flat-square&color=38c26d)](https://github.com/Asayarr/VortLudo/releases/latest)
-[![Platform](https://img.shields.io/badge/platform-Windows%20x64-2e8df0?style=flat-square)](https://github.com/Asayarr/VortLudo/releases)
+[![Platform](https://img.shields.io/badge/platform-Web%20%7C%20Windows%20x64-2e8df0?style=flat-square)](#在线网页版与桌面端下载)
 [![Stack](https://img.shields.io/badge/Tauri%20v2-React%2019%20%2B%20TypeScript-f5b935?style=flat-square)](#技术栈与目录结构)
 [![Vocab](https://img.shields.io/badge/Vocab-799%20Words%20%2B%2045%20Tabelvortoj-c482ff?style=flat-square)](#核心特色)
 [![Tests](https://img.shields.io/badge/Vitest-895%20Passing-38c26d?style=flat-square)](#本地开发与构建)
 
-[下载最新版本](https://github.com/Asayarr/VortLudo/releases/latest) · [核心玩法](#牌型阶梯与基础分) · [快捷键](#快捷键速查) · [自定义词表](#自定义导入词表) · [本地开发](#本地开发与构建)
+[立即在线试玩（Web）](https://asayarr.github.io/VortLudo/) · [Esperanta Fasado (`?lang=eo`)](https://asayarr.github.io/VortLudo/?lang=eo) · [下载桌面版](https://github.com/Asayarr/VortLudo/releases/latest) · [核心玩法](#牌型阶梯与基础分) · [自定义词表](#自定义导入词表)
 
 </div>
 
@@ -28,7 +29,18 @@
 
 ---
 
-## 快速下载与运行（Windows x64）
+## 在线网页版与桌面端下载
+
+### 在线网页版（免下载 · Windows / macOS / Linux 浏览器直玩）
+
+- **中文界面直达**：[https://asayarr.github.io/VortLudo/](https://asayarr.github.io/VortLudo/)
+- **Esperanto 界面直达**：[https://asayarr.github.io/VortLudo/?lang=eo](https://asayarr.github.io/VortLudo/?lang=eo)
+
+> 网页版完整包含 799 词库、词根派生树、45 关联词矩阵、WebGL 旋涡桌布、Web Audio 自适应配乐音效与 `mespeak` 离线世界语朗读，进度自动保存在本地浏览器 `localStorage`（仅老板键 `F9` / `Ctrl+Alt+H` 与窗口置顶 `F8` 为 Windows 桌面端专属）。
+>
+> *Noto por internaciaj samideanoj*: La fasado subtenas Esperanton (`?lang=eo`), sed la vortdifinoj nuntempe estas ĉefe en la ĉina (ĉar la ludo estis kreita por ĉinlingvaj lernantoj).
+
+### Windows x64 桌面端（单文件约 4.1 MB · 100% 离线）
 
 前往 [GitHub Releases](https://github.com/Asayarr/VortLudo/releases/latest) 下载：
 
@@ -147,7 +159,7 @@ VortLudo/
 
 ### 存档位置
 - **Windows 桌面版**：`%APPDATA%\com.asayarr.vortludo\save.json`（临时文件写入后原子替换，防意外断电损档）
-- **浏览器开发预览**：降级存储至 `localStorage`（`vortludo-save`）
+- **在线网页版 / 浏览器预览**：自动存储至当前浏览器 `localStorage`（`vortludo-save`）
 
 ---
 
@@ -175,8 +187,13 @@ pnpm tauri build --no-bundle
 
 ---
 
-## 原创与致谢
+## 贡献者与致谢
 
+### Contributors
+- **[@Asayarr](https://github.com/Asayarr)** — 项目发起、玩法策划、世界语构词校验与测试验收
+- **Antigravity (Google DeepMind)** — 架构设计、全栈开发、原创像素视觉/Shader/合成配乐引擎、网页版适配与自动化测试协作
+
+### 原创与致谢
 - 玩法机制致敬《Balatro（小丑牌）》，本仓库全部视觉、Shader、像素图标、柴门霍夫肖像、合成音乐与代码均为 **100% 原创实现**，不包含任何第三方商业游戏素材。
 - 字体使用开源 `@fontsource/pixelify-sans`；离线语音基于开源 `mespeak` / eSpeak 世界语语音数据。
 - 献给所有热爱世界语的同道（Samideanoj）与 KS 志愿者们！
