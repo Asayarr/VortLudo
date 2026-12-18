@@ -77,7 +77,10 @@ function noise(dur: number, gain = 0.32, when = 0, freq = 1800) {
 const semis = (base: number, n: number) => base * Math.pow(2, n / 12);
 
 export const sfx = {
-  hover: () => tone(1480, 0.025, 'triangle', 0.16),
+  hover: () => {
+    const pitch = 1380 + Math.random() * 220;
+    tone(pitch, 0.022, 'triangle', 0.13);
+  },
   click: () => tone(880, 0.045, 'square', 0.36),
   select: () => tone(620, 0.075, 'square', 0.42, 0, 930),
   deselect: () => tone(560, 0.065, 'square', 0.36, 0, 380),

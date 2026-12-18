@@ -65,8 +65,8 @@ export function VortaroModal() {
   };
 
   return (
-    <div className="modal-backdrop" onClick={() => setModal('none')}>
-      <div className="px-panel modal-box wide" onClick={(e) => e.stopPropagation()}>
+    <div className="modal-backdrop modal-backdrop-enter" onClick={() => setModal('none')}>
+      <div className="px-panel modal-box modal-box-enter wide" onClick={(e) => e.stopPropagation()}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           <div>
             <div style={{ fontSize: 22, fontWeight: 700, color: '#38c26d' }}>VORTARO · 世界语词典与图鉴</div>

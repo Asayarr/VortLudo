@@ -129,7 +129,7 @@ export function useGameEffects() {
         e.preventDefault();
         s.startPlay();
       } else if (e.key === 'd' || e.key === 'D') {
-        s.discardSelected();
+        window.dispatchEvent(new CustomEvent('vortludo:discard'));
       }
     };
     window.addEventListener('keydown', onKey);

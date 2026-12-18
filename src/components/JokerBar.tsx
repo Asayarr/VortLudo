@@ -1,6 +1,26 @@
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
 import { JOKER_BY_ID, MAX_JOKERS } from '@/data/jokers';
 import { CONSUMABLE_BY_ID, MAX_CONSUMABLES } from '@/data/consumables';
 import { useGameStore } from '@/engine/runStore';
+import { sfx } from '@/audio/sfx';
+import { emitFx } from '@/motion/fxBus';
+import { useFlipLayout } from '@/motion/useFlipLayout';
+import type { JokerId } from '@/types/game';
+
+interface DragVisual {
+  id: JokerId;
+  dx: number;
+  tiltDeg: number;
+  targetIdx: number | null;
+}
+
+interface DragSession {
+  id: JokerId;
+  startClientX: number;
+  lastClientX: number;
+  grabOffsetX: number;
+  active: boolean;
+}
 
 export function JokerBar() {
   const jokers = useGameStore((s) => s.jokers);
@@ -8,10 +28,138 @@ export function JokerBar() {
   const playback = useGameStore((s) => s.playback);
   const activeJokerId = playback?.activeJokerId ?? null;
   const phase = useGameStore((s) => s.phase);
+  const selectedCount = useGameStore((s) => s.selected.length);
+  const lowPower = useGameStore((s) => s.save.settings.lowPower);
   const moveJoker = useGameStore((s) => s.moveJoker);
   const sellJoker = useGameStore((s) => s.sellJoker);
   const useConsumable = useGameStore((s) => s.useConsumable);
   const canEdit = phase === 'play' || phase === 'shop';
+
+  const listRef = useRef<HTMLDivElement>(null);
+  const jokersRef = useRef(jokers);
+  jokersRef.current = jokers;
+
+  const dragSessionRef = useRef<DragSession | null>(null);
+  const [dragVisual, setDragVisual] = useState<DragVisual | null>(null);
+
+  useFlipLayout(listRef, [jokers.join(','), dragVisual?.id ?? ''], { disabled: lowPower, durationMs: 260 });
+
+  useEffect(() => {
+    if (!canEdit && dragSessionRef.current) {
+      dragSessionRef.current = null;
+      setDragVisual(null);
+    }
+  }, [canEdit]);
+
+  useEffect(() => {
+    const onPointerMove = (e: PointerEvent) => {
+      const sess = dragSessionRef.current;
+      const listEl = listRef.current;
+      if (!sess || !listEl) return;
+
+      if (!sess.active) {
+        if (Math.abs(e.clientX - sess.startClientX) <= 6) return;
+        sess.active = true;
+        sess.lastClientX = e.clientX;
+      }
+
+      const currentJokers = jokersRef.current;
+      const curIdx = currentJokers.indexOf(sess.id);
+      if (curIdx < 0) return;
+
+      const cardEls = Array.from(listEl.querySelectorAll<HTMLElement>('.joker-card'));
+      const curEl = cardEls[curIdx];
+      if (!curEl) return;
+
+      const offsetParent = (curEl.offsetParent as HTMLElement | null) ?? listEl;
+      const parentRect = offsetParent.getBoundingClientRect();
+      const pointerXInParent = e.clientX - parentRect.left + offsetParent.scrollLeft;
+      const naturalCenterX = curEl.offsetLeft + curEl.offsetWidth / 2;
+      const draggedCenterX = pointerXInParent - sess.grabOffsetX;
+
+      const vx = e.clientX - sess.lastClientX;
+      sess.lastClientX = e.clientX;
+      const tiltDeg = Math.max(-14, Math.min(14, vx * 0.9));
+
+      let targetIdx: number | null = null;
+      if (curIdx > 0) {
+        const prevEl = cardEls[curIdx - 1];
+        const prevCenter = prevEl.offsetLeft + prevEl.offsetWidth / 2;
+        if (draggedCenterX < prevCenter) {
+          moveJoker(curIdx, -1);
+          const dxAfter = draggedCenterX - prevCenter;
+          setDragVisual({ id: sess.id, dx: dxAfter, tiltDeg, targetIdx: null });
+          return;
+        }
+        if (draggedCenterX < (naturalCenterX + prevCenter) / 2) {
+          targetIdx = curIdx - 1;
+        }
+      }
+
+      if (curIdx < cardEls.length - 1) {
+        const nextEl = cardEls[curIdx + 1];
+        const nextCenter = nextEl.offsetLeft + nextEl.offsetWidth / 2;
+        if (draggedCenterX > nextCenter) {
+          moveJoker(curIdx, 1);
+          const dxAfter = draggedCenterX - nextCenter;
+          setDragVisual({ id: sess.id, dx: dxAfter, tiltDeg, targetIdx: null });
+          return;
+        }
+        if (draggedCenterX > (naturalCenterX + nextCenter) / 2) {
+          targetIdx = curIdx + 1;
+        }
+      }
+
+      const dx = draggedCenterX - naturalCenterX;
+      setDragVisual({ id: sess.id, dx, tiltDeg, targetIdx });
+    };
+
+    const onPointerEnd = () => {
+      const sess = dragSessionRef.current;
+      if (!sess) return;
+      const wasActive = sess.active;
+      dragSessionRef.current = null;
+      setDragVisual(null);
+      if (wasActive) sfx.click();
+    };
+
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerEnd);
+    window.addEventListener('pointercancel', onPointerEnd);
+    return () => {
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerEnd);
+      window.removeEventListener('pointercancel', onPointerEnd);
+    };
+  }, [moveJoker]);
+
+  const handleJokerPointerDown = (id: JokerId, e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!canEdit || e.button !== 0) return;
+    if ((e.target as HTMLElement).closest('button')) return;
+    const cardEl = e.currentTarget;
+    const offsetParent = (cardEl.offsetParent as HTMLElement | null) ?? listRef.current;
+    const parentRect = offsetParent ? offsetParent.getBoundingClientRect() : { left: 0 };
+    const scrollLeft = offsetParent ? offsetParent.scrollLeft : 0;
+    const pointerXInParent = e.clientX - parentRect.left + scrollLeft;
+    const naturalCenterX = cardEl.offsetLeft + cardEl.offsetWidth / 2;
+    dragSessionRef.current = {
+      id,
+      startClientX: e.clientX,
+      lastClientX: e.clientX,
+      grabOffsetX: pointerXInParent - naturalCenterX,
+      active: false,
+    };
+  };
+
+  const handleSellJoker = (id: JokerId, idx: number) => {
+    emitFx({
+      type: 'coinFly',
+      fromSelector: `[data-fx-id="joker-${id}"]`,
+      toSelector: '[data-fx-id="money-tile"]',
+      count: 4,
+    });
+    sellJoker(idx);
+  };
 
   const emptyJokers = Math.max(0, MAX_JOKERS - jokers.length);
   const emptyCons = Math.max(0, MAX_CONSUMABLES - consumables.length);
@@ -21,15 +169,34 @@ export function JokerBar() {
       <span className="joker-slot-label">
         小丑 {jokers.length}/{MAX_JOKERS}
       </span>
-      <div className="joker-list">
+      <div className="joker-list" ref={listRef}>
         {jokers.map((id, idx) => {
           const def = JOKER_BY_ID[id];
           const refund = Math.max(1, Math.floor(def.price / 2));
           const isTriggered = activeJokerId === id && playback && !playback.done;
+          const isDragging = dragVisual?.id === id;
+          const isDropTarget = dragVisual !== null && dragVisual.id !== id && dragVisual.targetIdx === idx;
+          const cardStyle: CSSProperties = isDragging
+            ? {
+                transform: `translate3d(${dragVisual.dx}px, -6px, 0) rotate(${dragVisual.tiltDeg}deg) scale(1.06)`,
+                zIndex: 40,
+                cursor: 'grabbing',
+              }
+            : ({
+                '--idle-delay': `${-idx * 0.65}s`,
+                cursor: canEdit ? 'grab' : undefined,
+              } as CSSProperties);
+
           return (
             <div
-              key={`${id}-${idx}`}
-              className={`joker-card ${def.rarity} ${isTriggered ? 'trigger' : ''}`}
+              key={id}
+              data-flip-key={isDragging ? undefined : id}
+              data-fx-id={`joker-${id}`}
+              className={`joker-card ${def.rarity} ${isTriggered ? 'trigger' : !isDragging ? 'joker-idle' : ''} ${
+                isDragging ? 'joker-dragging' : ''
+              } ${isDropTarget ? 'joker-drop-target' : ''}`}
+              style={cardStyle}
+              onPointerDown={(e) => handleJokerPointerDown(id, e)}
               title={`${def.name} (${def.zh})\n${def.desc}`}
             >
               {isTriggered && (
@@ -55,7 +222,7 @@ export function JokerBar() {
                   </button>
                   <button
                     className="joker-mini-btn sell"
-                    onClick={() => sellJoker(idx)}
+                    onClick={() => handleSellJoker(id, idx)}
                     title={`出售得 $${refund}`}
                   >
                     卖${refund}
@@ -86,15 +253,32 @@ export function JokerBar() {
       <div className="consumable-bar">
         {consumables.map((id, idx) => {
           const def = CONSUMABLE_BY_ID[id];
+          const maxSel = def.maxSelect ?? 1;
+          const canTriggerNow = !def.needsSelection || (phase === 'play' && selectedCount >= 1 && selectedCount <= maxSel);
           return (
-            <div key={`${id}-${idx}`} className="consumable-card" title={`${def.name} (${def.zh})\n${def.desc}`}>
+            <div
+              key={`${id}-${idx}`}
+              data-fx-id={`cons-${id}-${idx}`}
+              className="consumable-card"
+              title={`${def.name} (${def.zh})\n${def.desc}`}
+            >
               <div style={{ fontSize: 20, fontWeight: 700, color: '#d9b5ff' }}>{def.glyph}</div>
               <div style={{ fontSize: 12, fontWeight: 700 }}>{def.zh}</div>
               <button
                 className="joker-mini-btn"
                 style={{ width: '100%', background: '#4e2a78', borderColor: '#b782ff' }}
                 disabled={phase !== 'play' && def.needsSelection}
-                onClick={() => useConsumable(idx)}
+                onClick={() => {
+                  if (canTriggerNow) {
+                    emitFx({
+                      type: 'burst',
+                      tone: 'xmult',
+                      selector: `[data-fx-id="cons-${id}-${idx}"]`,
+                      count: 10,
+                    });
+                  }
+                  useConsumable(idx);
+                }}
               >
                 使用
               </button>

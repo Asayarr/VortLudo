@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef } from 'react';
+import { emitFx } from '@/motion/fxBus';
 import { useGameStore } from '@/engine/runStore';
 import { getWord } from '@/data/vocab';
 import { SUITS, labelParts } from '@/engine/morphology';
@@ -18,7 +19,7 @@ export function QuizModal() {
   const autoSpeak = useGameStore((s) => s.save.settings.autoSpeak);
   const answerQuiz = useGameStore((s) => s.answerQuiz);
   const advanceQuiz = useGameStore((s) => s.advanceQuiz);
-  const [remainPct, setRemainPct] = useState(100);
+  const timerFillRef = useRef<HTMLDivElement>(null);
 
   const q = quiz ? quiz.questions[quiz.index] : null;
 
@@ -35,20 +36,37 @@ export function QuizModal() {
 
   // Boss 限时倒计时
   useEffect(() => {
-    if (!quiz || !q || q.timeLimitMs <= 0 || quiz.feedback) {
-      setRemainPct(100);
+    if (!quiz || !q || q.timeLimitMs <= 0) {
+      if (timerFillRef.current) timerFillRef.current.style.transform = 'scaleX(1)';
       return;
     }
-    const id = setInterval(() => {
+    if (quiz.feedback) return;
+    if (timerFillRef.current) timerFillRef.current.style.transform = 'scaleX(1)';
+    let raf = 0;
+    let done = false;
+    const tick = () => {
       const elapsed = performance.now() - quiz.questionStartedAt;
-      const pct = Math.max(0, 100 - (elapsed / q.timeLimitMs) * 100);
-      setRemainPct(pct);
+      const ratio = Math.max(0, Math.min(1, 1 - elapsed / q.timeLimitMs));
+      if (timerFillRef.current) timerFillRef.current.style.transform = `scaleX(${ratio})`;
       if (elapsed >= q.timeLimitMs) {
+        done = true;
         answerQuiz(-1);
+        return;
       }
-    }, 60);
-    return () => clearInterval(id);
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => {
+      if (!done) cancelAnimationFrame(raf);
+    };
   }, [quiz, q, answerQuiz]);
+
+  // 答对时弹窗中心轻快粒子
+  const correctFb = !!quiz?.feedback?.correct;
+  useEffect(() => {
+    if (!correctFb) return;
+    emitFx({ type: 'burst', tone: 'chips', x: window.innerWidth / 2, y: window.innerHeight / 2, count: 10 });
+  }, [correctFb, quiz?.index]);
 
   // 答完后自动推进
   useEffect(() => {
@@ -94,8 +112,8 @@ export function QuizModal() {
   const canSpeakNow = q.mode === 'eo2zh' || q.mode === 'tf' || !!quiz.feedback;
 
   return (
-    <div className="modal-backdrop">
-      <div className="px-panel modal-box">
+    <div className="modal-backdrop modal-backdrop-enter">
+      <div className="px-panel modal-box modal-box-enter">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12, color: '#b4bec7' }}>
           <span>
             出牌校验 · 第 <span className="num">{quiz.index + 1}/{quiz.questions.length}</span> 张 ·{' '}
@@ -108,7 +126,11 @@ export function QuizModal() {
 
         {q.timeLimitMs > 0 && (
           <div className="timer-bar">
-            <div className="timer-fill" style={{ width: `${remainPct}%` }} />
+            <div
+              ref={timerFillRef}
+              className="timer-fill quiz-timer-fill"
+              style={{ width: '100%', transformOrigin: 'left center', willChange: 'transform' }}
+            />
           </div>
         )}
 
@@ -137,8 +159,8 @@ export function QuizModal() {
           {q.options.map((opt, idx) => {
             let cls = 'px-btn quiz-opt';
             if (quiz.feedback) {
-              if (idx === q.correctIndex) cls += ' correct';
-              else if (idx === quiz.feedback.chosen) cls += ' wrong';
+              if (idx === q.correctIndex) cls += ' correct quiz-opt-correct-pop';
+              else if (idx === quiz.feedback.chosen) cls += ' wrong quiz-opt-wrong-shake';
             }
             return (
               <button key={idx} className={cls} disabled={!!quiz.feedback} onClick={() => answerQuiz(idx)}>

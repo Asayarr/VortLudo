@@ -1,10 +1,11 @@
-import { useState, type CSSProperties, type MouseEvent } from 'react';
+import { useState, type AnimationEvent, type CSSProperties } from 'react';
 import type { CardEnhancement, CardInstance, ScoreTone } from '@/types/game';
 import { getWord, THEME_ZH } from '@/data/vocab';
 import { SUITS, labelParts } from '@/engine/morphology';
 import { cardChips } from '@/engine/scoring';
 import { PixelIcon } from './PixelIcon';
 import { sfx } from '@/audio/sfx';
+import { useCardPhysics } from '@/motion/useCardPhysics';
 
 export interface PopBadge {
   text: string;
@@ -12,7 +13,7 @@ export interface PopBadge {
   key: number;
 }
 
-interface WordCardProps {
+export interface WordCardProps {
   card: CardInstance;
   selected?: boolean;
   activeScore?: boolean;
@@ -26,6 +27,14 @@ interface WordCardProps {
   fanAngle?: number;
   fanOffsetY?: number;
   onClick?: () => void;
+  dealDelayMs?: number;
+  flipOnMount?: boolean;
+  hoverNudgeX?: number;
+  discarding?: boolean;
+  juiceKey?: number;
+  fxId?: string;
+  lowPower?: boolean;
+  onHoverChange?: (hovering: boolean) => void;
 }
 
 const EDITION_LABEL = {
@@ -65,93 +74,172 @@ export function WordCard({
   fanAngle = 0,
   fanOffsetY = 0,
   onClick,
+  dealDelayMs,
+  flipOnMount = false,
+  hoverNudgeX = 0,
+  discarding = false,
+  juiceKey = 0,
+  fxId,
+  lowPower = false,
+  onHoverChange,
 }: WordCardProps) {
   const word = getWord(card.wordId);
   const suit = SUITS[word.pos];
   const parts = labelParts(word.parts, word.root);
   const enh: CardEnhancement = card.enhancement ?? 'none';
-  const [tilt, setTilt] = useState({ rx: 0, ry: 0, mx: 50, my: 50 });
 
-  const onMove = (e: MouseEvent<HTMLDivElement>) => {
-    const r = e.currentTarget.getBoundingClientRect();
-    const px = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
-    const py = Math.min(1, Math.max(0, (e.clientY - r.top) / r.height));
-    setTilt({ rx: -(py - 0.5) * 18, ry: (px - 0.5) * 18, mx: Math.round(px * 100), my: Math.round(py * 100) });
+  const [dealActive, setDealActive] = useState<boolean>(
+    () => dealDelayMs !== undefined && !lowPower,
+  );
+  const [flipActive, setFlipActive] = useState<boolean>(() => flipOnMount && !lowPower);
+
+  const { cardRef, onMouseEnter, onMouseMove, onMouseLeave } = useCardPhysics({
+    seed: card.uid,
+    fanAngle,
+    fanOffsetY,
+    hoverNudgeX,
+    selected,
+    activeScore,
+    fizzled,
+    shattered,
+    juiceKey,
+    lowPower,
+    onHoverChange,
+  });
+
+  const showDealing = dealActive && !lowPower && !discarding;
+  const showFlipping = flipActive && !lowPower;
+
+  const delayStyle =
+    dealDelayMs !== undefined
+      ? ({ '--deal-delay': `${Math.max(0, dealDelayMs)}ms` } as CSSProperties)
+      : undefined;
+
+  const handleMouseEnter = () => {
+    sfx.hover();
+    onMouseEnter();
   };
 
-  const baseTransform = `perspective(600px) translateY(${fanOffsetY}px) rotate(${fanAngle}deg) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg)`;
-  const style = {
-    ...(selected || activeScore ? {} : { transform: baseTransform }),
-    '--mx': `${tilt.mx}%`,
-    '--my': `${tilt.my}%`,
-  } as CSSProperties;
+  const handleWrapAnimEnd = (e: AnimationEvent<HTMLDivElement>) => {
+    if (e.animationName === 'balatroCardDeal') {
+      setDealActive(false);
+    }
+  };
+
+  const handleFlipAnimEnd = (e: AnimationEvent<HTMLDivElement>) => {
+    if (e.animationName === 'balatroCardFlip') {
+      setFlipActive(false);
+    }
+  };
 
   return (
     <div
       className={[
-        'word-card',
-        card.edition !== 'base' ? card.edition : '',
-        enh !== 'none' ? `enh-${enh}` : '',
-        selected ? 'selected' : '',
-        activeScore ? 'active-score' : '',
-        fizzled ? 'fizzled' : '',
-        shattered ? 'shattered' : '',
-        dimmed ? 'dimmed' : '',
-        tutorialGlow ? 'tut-glow' : '',
-      ].join(' ')}
-      style={style}
-      onMouseEnter={() => sfx.hover()}
-      onMouseMove={onMove}
-      onMouseLeave={() => setTilt({ rx: 0, ry: 0, mx: 50, my: 50 })}
-      onClick={onClick}
-      title={`${word.eo} (${suit.zh} · ${THEME_ZH[word.theme]}${enh !== 'none' ? ` · ${ENHANCEMENT_TIP[enh]}` : ''})`}
+        'word-card-wrap',
+        showDealing ? 'is-dealing' : '',
+        discarding ? 'is-discarding' : '',
+        selected ? 'is-selected' : '',
+        activeScore ? 'is-active-score' : '',
+      ]
+        .filter(Boolean)
+        .join(' ')}
+      style={delayStyle}
+      onAnimationEnd={handleWrapAnimEnd}
     >
-      {popBadge && (
-        <div key={popBadge.key} className={`card-pop-badge tone-${popBadge.tone}`}>
-          {popBadge.text}
+      <div className="word-card-scene">
+        <div
+          className={['word-card-flipper', showFlipping ? 'is-flipping' : '']
+            .filter(Boolean)
+            .join(' ')}
+          style={delayStyle}
+          onAnimationEnd={handleFlipAnimEnd}
+        >
+          <div
+            ref={cardRef}
+            data-physics="1"
+            data-fx-id={fxId}
+            className={[
+              'word-card',
+              card.edition !== 'base' ? card.edition : '',
+              enh !== 'none' ? `enh-${enh}` : '',
+              selected ? 'selected' : '',
+              activeScore ? 'active-score' : '',
+              fizzled ? 'fizzled' : '',
+              shattered ? 'shattered' : '',
+              dimmed ? 'dimmed' : '',
+              tutorialGlow ? 'tut-glow' : '',
+            ]
+              .filter(Boolean)
+              .join(' ')}
+            onMouseEnter={handleMouseEnter}
+            onMouseMove={onMouseMove}
+            onMouseLeave={onMouseLeave}
+            onClick={onClick}
+            title={`${word.eo} (${suit.zh} · ${THEME_ZH[word.theme]}${enh !== 'none' ? ` · ${ENHANCEMENT_TIP[enh]}` : ''})`}
+          >
+            {popBadge && (
+              <div key={popBadge.key} className={`card-pop-badge tone-${popBadge.tone}`}>
+                {popBadge.text}
+              </div>
+            )}
+
+            {card.edition !== 'base' && (
+              <>
+                <div className="card-fx-layer" aria-hidden />
+                <div className="card-fx-glare" aria-hidden />
+              </>
+            )}
+
+            {enh !== 'none' && <div className={`enh-texture enh-tex-${enh}`} aria-hidden />}
+
+            <div className="card-head">
+              <span className="card-suit" style={{ color: suit.color }}>
+                {suit.symbol} {suit.ending}
+              </span>
+              <span className="card-chips-tag">+{cardChips(word)}</span>
+            </div>
+
+            {card.edition !== 'base' && (
+              <span className={`edition-badge ed-${card.edition}`}>
+                {EDITION_LABEL[card.edition]}
+              </span>
+            )}
+
+            {enh !== 'none' && (
+              <span className={`enh-badge enh-b-${enh}`}>{ENHANCEMENT_LABEL[enh]}</span>
+            )}
+
+            <div className="card-icon-wrap">
+              <PixelIcon name={word.icon} color={suit.color} />
+            </div>
+
+            <div className="card-word">
+              {parts.map((p, i) => (
+                <span key={i} className={`part-${p.role}`}>
+                  {p.text}
+                </span>
+              ))}
+            </div>
+
+            <div className="card-foot">
+              <span>{revealZh ? word.zh : THEME_ZH[word.theme]}</span>
+              <span>{suit.zh}</span>
+            </div>
+
+            {hotkey !== undefined && <span className="card-hotkey">{hotkey}</span>}
+          </div>
+
+          {showFlipping && (
+            <div className="word-card-back" aria-hidden>
+              <div className="word-card-back-inner">
+                <div className="word-card-back-diamond" />
+                <div className="word-card-back-star">★</div>
+                <div className="word-card-back-label">VORTLUDO</div>
+              </div>
+            </div>
+          )}
         </div>
-      )}
-
-      {card.edition !== 'base' && (
-        <>
-          <div className="card-fx-layer" aria-hidden />
-          <div className="card-fx-glare" aria-hidden />
-        </>
-      )}
-
-      {enh !== 'none' && <div className={`enh-texture enh-tex-${enh}`} aria-hidden />}
-
-      <div className="card-head">
-        <span className="card-suit" style={{ color: suit.color }}>
-          {suit.symbol} {suit.ending}
-        </span>
-        <span className="card-chips-tag">+{cardChips(word)}</span>
       </div>
-
-      {card.edition !== 'base' && (
-        <span className={`edition-badge ed-${card.edition}`}>{EDITION_LABEL[card.edition]}</span>
-      )}
-
-      {enh !== 'none' && <span className={`enh-badge enh-b-${enh}`}>{ENHANCEMENT_LABEL[enh]}</span>}
-
-      <div className="card-icon-wrap">
-        <PixelIcon name={word.icon} color={suit.color} />
-      </div>
-
-      <div className="card-word">
-        {parts.map((p, i) => (
-          <span key={i} className={`part-${p.role}`}>
-            {p.text}
-          </span>
-        ))}
-      </div>
-
-      <div className="card-foot">
-        <span>{revealZh ? word.zh : THEME_ZH[word.theme]}</span>
-        <span>{suit.zh}</span>
-      </div>
-
-      {hotkey !== undefined && <span className="card-hotkey">{hotkey}</span>}
     </div>
   );
 }

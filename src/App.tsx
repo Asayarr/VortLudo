@@ -1,6 +1,7 @@
-import { useEffect } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BackdropPalette, useGameEffects } from './hooks';
 import { CrtOverlay, SwirlBackground } from './components/Backdrop';
+import { FxCanvas } from './components/FxCanvas';
 import { TopBar } from './components/TopBar';
 import { TitleScreen } from './components/TitleScreen';
 import { SidebarHud } from './components/SidebarHud';
@@ -17,6 +18,9 @@ import { TutorialBanner } from './components/TutorialBanner';
 import { useGameStore } from './engine/runStore';
 import { isTutorialHighlightedCard } from './engine/tutorial';
 import { tr } from './i18n/strings';
+import { computeFanSlot, scoringStepDelayMs } from './motion/spring';
+import { emitFx, subscribeFx } from './motion/fxBus';
+import { useFlipLayout } from './motion/useFlipLayout';
 
 export function App() {
   useGameEffects();
@@ -38,30 +42,171 @@ export function App() {
   const discardSelected = useGameStore((s) => s.discardSelected);
   const toggleSort = useGameStore((s) => s.toggleSort);
   const toggleScoreSpeed = useGameStore((s) => s.toggleScoreSpeed);
-
-  const palette = BackdropPalette(phase, blind.kind);
-
-  // 逐拍结算动画定时器（支持 1× / 2× 倍速）
   const tickScoringStep = useGameStore((s) => s.tickScoringStep);
   const finishScoring = useGameStore((s) => s.finishScoring);
+
+  const stageRef = useRef<HTMLElement | null>(null);
+  const handFanRef = useRef<HTMLDivElement | null>(null);
+  const discardTimerRef = useRef<number | null>(null);
+  const seenCardUidsRef = useRef<Set<string>>(new Set());
+
+  const [hoveredHandIdx, setHoveredHandIdx] = useState<number | null>(null);
+  const [discardingUids, setDiscardingUids] = useState<string[]>([]);
+
+  const palette = BackdropPalette(phase, blind.kind);
+  const bottomCards = playback ? playback.heldHand : hand;
+  const isDiscarding = discardingUids.length > 0;
+
+  // 计算实时爆分火焰等级 & 背景旋涡热度（与 SidebarHud 保持一致）
+  const liveProd = playback ? Math.floor(playback.displayChips * playback.displayMult) : 0;
+  const isScoringLive = Boolean(playback && liveProd > 0);
+  const flameLevel: 0 | 1 | 2 =
+    isScoringLive && !settings.lowPower
+      ? liveProd >= blind.target * 2 || liveProd >= 1200
+        ? 2
+        : liveProd >= blind.target || liveProd >= 400
+          ? 1
+          : 0
+      : 0;
+
+  const swirlIntensity = settings.lowPower
+    ? 0
+    : flameLevel === 2
+      ? 1.55
+      : flameLevel === 1
+        ? 1.05
+        : playback && !playback.done
+          ? 0.45 + Math.min(0.45, Math.max(0, playback.stepIndex) * 0.06)
+          : phase !== 'title' && blind.kind === 'boss'
+            ? 0.28
+            : 0;
+
+  // 新发手牌错峰延迟（仅新进手牌触发发牌弧线，排序不重播发牌动画）
+  const dealDelayMap = useMemo(() => {
+    const map = new Map<string, number>();
+    if (settings.lowPower || playback) return map;
+    let newIndex = 0;
+    for (const c of hand) {
+      if (!seenCardUidsRef.current.has(c.uid)) {
+        map.set(c.uid, newIndex * 55);
+        newIndex += 1;
+      }
+    }
+    return map;
+  }, [hand, playback, settings.lowPower]);
+
+  useEffect(() => {
+    if (phase === 'title' || phase === 'blind_select') {
+      seenCardUidsRef.current.clear();
+      return;
+    }
+    for (const c of hand) {
+      seenCardUidsRef.current.add(c.uid);
+    }
+  }, [hand, phase]);
+
+  // 阶段变化时重置悬停与弃牌飞出状态，并清空上一阶段残留礼花粒子
+  useEffect(() => {
+    setHoveredHandIdx(null);
+    if (phase === 'shop' || phase === 'blind_select' || phase === 'title') {
+      emitFx({ type: 'clear' });
+    }
+    if (phase !== 'play') {
+      if (discardTimerRef.current !== null) {
+        window.clearTimeout(discardTimerRef.current);
+        discardTimerRef.current = null;
+      }
+      setDiscardingUids([]);
+    }
+  }, [phase]);
+
+  useEffect(() => {
+    setHoveredHandIdx(null);
+  }, [bottomCards.length]);
+
+  useEffect(() => {
+    return () => {
+      if (discardTimerRef.current !== null) {
+        window.clearTimeout(discardTimerRef.current);
+      }
+    };
+  }, []);
+
+  // 手牌排序 / 出牌收拢 / 补牌 FLIP 丝滑滑移
+  const handOrderKey = bottomCards.map((c) => c.uid).join(',');
+  useFlipLayout(handFanRef, [handOrderKey, Boolean(playback)], {
+    disabled: settings.lowPower || isDiscarding,
+    durationMs: 280,
+  });
+
+  // 舞台 GPU 衰减震屏（通过 CSS 变量驱动，彻底告别 <main key=...> 重挂载闪烁！）
+  useEffect(() => {
+    let rafId: number | null = null;
+    let trauma = 0;
+    let decayRate = 4.5;
+    let lastTime = 0;
+
+    const resetVars = () => {
+      const el = stageRef.current;
+      if (!el) return;
+      el.style.setProperty('--shake-x', '0px');
+      el.style.setProperty('--shake-y', '0px');
+      el.style.setProperty('--shake-rot', '0deg');
+    };
+
+    const step = (now: number) => {
+      const el = stageRef.current;
+      if (!el || settings.lowPower || trauma <= 0.015) {
+        trauma = 0;
+        rafId = null;
+        resetVars();
+        return;
+      }
+      const dt = lastTime > 0 ? Math.min(0.05, Math.max(0, (now - lastTime) / 1000)) : 1 / 60;
+      lastTime = now;
+      trauma = Math.max(0, trauma - decayRate * dt);
+      const amp = trauma * trauma;
+      const sx = (Math.random() * 2 - 1) * 7.5 * amp;
+      const sy = (Math.random() * 2 - 1) * 5.5 * amp;
+      const sr = (Math.random() * 2 - 1) * 0.9 * amp;
+      el.style.setProperty('--shake-x', `${sx.toFixed(2)}px`);
+      el.style.setProperty('--shake-y', `${sy.toFixed(2)}px`);
+      el.style.setProperty('--shake-rot', `${sr.toFixed(2)}deg`);
+      rafId = window.requestAnimationFrame(step);
+    };
+
+    const unsub = subscribeFx((ev) => {
+      if (ev.type !== 'shake' || settings.lowPower) return;
+      if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+        return;
+      }
+      const durSec = Math.max(0.12, (ev.durationMs ?? 240) / 1000);
+      trauma = Math.min(1.35, Math.max(trauma, Math.max(0.25, ev.intensity)));
+      decayRate = Math.max(2.6, 1 / durSec);
+      if (rafId === null && typeof window !== 'undefined') {
+        lastTime = 0;
+        rafId = window.requestAnimationFrame(step);
+      }
+    });
+
+    return () => {
+      unsub();
+      if (rafId !== null && typeof window !== 'undefined') {
+        window.cancelAnimationFrame(rafId);
+      }
+      resetVars();
+    };
+  }, [settings.lowPower]);
+
+  // 逐拍渐进加速结算定时器（支持 1× / 2× 倍速）
   useEffect(() => {
     if (phase !== 'scoring' || !playback) return;
-    const fast = settings.scoreSpeed === 2;
-    const ms = playback.done
-      ? fast
-        ? 480
-        : 900
-      : playback.stepIndex < 0
-        ? fast
-          ? 180
-          : 320
-        : playback.activeKind === 'shatter'
-          ? fast
-            ? 340
-            : 580
-          : fast
-            ? 220
-            : 430;
+    const ms = scoringStepDelayMs(
+      playback.stepIndex,
+      playback.activeKind,
+      playback.done,
+      settings.scoreSpeed,
+    );
     const t = setTimeout(() => {
       if (playback.done) finishScoring();
       else tickScoringStep();
@@ -69,18 +214,93 @@ export function App() {
     return () => clearTimeout(t);
   }, [phase, playback, settings.scoreSpeed, tickScoringStep, finishScoring]);
 
-  const stageShake =
-    !settings.lowPower &&
-    Boolean(playback && !playback.done && (playback.floatingTone === 'xmult' || playback.activeKind === 'shatter'));
+  // 逐拍结算精准触发 60fps 像素粒子、玻璃碎裂、金币弧线与微震
+  const lastFxStepRef = useRef<string>('');
+  useEffect(() => {
+    if (phase !== 'scoring' || !playback) {
+      lastFxStepRef.current = '';
+      return;
+    }
+    if (settings.lowPower) return;
 
-  const bottomCards = playback ? playback.heldHand : hand;
+    const fxTag = playback.done ? `done-${playback.result.total}` : `step-${playback.stepIndex}`;
+    if (lastFxStepRef.current === fxTag) return;
+    lastFxStepRef.current = fxTag;
+
+    if (playback.done) {
+      if (playback.result.total > 0) {
+        emitFx({
+          type: 'burst',
+          tone: flameLevel >= 1 ? 'xmult' : 'chips',
+          selector: '[data-fx-id="calc-box"]',
+          count: flameLevel >= 2 ? 26 : 16,
+        });
+        if (flameLevel >= 1) {
+          emitFx({ type: 'shake', intensity: flameLevel === 2 ? 0.92 : 0.55, durationMs: 240 });
+        }
+      }
+      return;
+    }
+
+    if (playback.stepIndex < 0) return;
+
+    const selector =
+      playback.activeSource === 'joker' && playback.activeJokerId
+        ? `[data-fx-id="joker-${playback.activeJokerId}"]`
+        : playback.activeSource === 'hand' && playback.activeUid
+          ? `[data-fx-id="hand-card-${playback.activeUid}"]`
+          : playback.activeUid
+            ? `[data-fx-id="played-card-${playback.activeUid}"]`
+            : '[data-fx-id="calc-box"]';
+
+    if (playback.activeKind === 'shatter') {
+      emitFx({ type: 'shatter', selector });
+      emitFx({ type: 'shake', intensity: 1.0, durationMs: 280 });
+    } else if (playback.floatingTone === 'money') {
+      emitFx({ type: 'coinFly', fromSelector: selector, toSelector: '[data-fx-id="money-tile"]', count: 5 });
+      emitFx({ type: 'burst', tone: 'money', selector, count: 10 });
+    } else if (playback.floatingTone === 'xmult') {
+      emitFx({ type: 'burst', tone: 'xmult', selector, count: 22 });
+      emitFx({ type: 'shake', intensity: 0.72, durationMs: 220 });
+    } else {
+      emitFx({
+        type: 'burst',
+        tone: playback.floatingTone,
+        selector,
+        count: playback.floatingTone === 'mult' ? 16 : 12,
+      });
+    }
+  }, [phase, playback, flameLevel, settings.lowPower]);
+
+  // 弃牌右甩飞出演出（防连点重入，同时响应快捷键 D）
+  const handleDiscard = useCallback(() => {
+    if (phase !== 'play' || selected.length === 0 || discardsLeft <= 0 || isDiscarding) return;
+    if (settings.lowPower) {
+      discardSelected();
+      return;
+    }
+    const targetUids = [...selected];
+    setDiscardingUids(targetUids);
+    discardTimerRef.current = window.setTimeout(() => {
+      discardTimerRef.current = null;
+      setDiscardingUids([]);
+      discardSelected();
+    }, 210);
+  }, [phase, selected, discardsLeft, isDiscarding, settings.lowPower, discardSelected]);
+
+  useEffect(() => {
+    const onDiscardReq = () => handleDiscard();
+    window.addEventListener('vortludo:discard', onDiscardReq);
+    return () => window.removeEventListener('vortludo:discard', onDiscardReq);
+  }, [handleDiscard]);
 
   return (
     <>
-      <SwirlBackground palette={palette} lowPower={settings.lowPower} />
+      <SwirlBackground palette={palette} lowPower={settings.lowPower} intensity={swirlIntensity} />
       <CrtOverlay enabled={settings.crt} />
+      <FxCanvas flameLevel={flameLevel} lowPower={settings.lowPower} />
 
-      <div className="app-shell">
+      <div className="app-shell" data-low-power={settings.lowPower ? 'true' : undefined}>
         <TopBar />
 
         {phase === 'title' ? (
@@ -89,7 +309,7 @@ export function App() {
           <div className="table-layout">
             <SidebarHud />
 
-            <main key={stageShake ? `shake-${playback?.stepIndex}` : 'steady'} className={`stage ${stageShake ? 'stage-shake' : ''}`}>
+            <main ref={stageRef} className="stage">
               <TutorialBanner />
               <JokerBar />
 
@@ -99,11 +319,12 @@ export function App() {
                 <BlindSelectView />
               ) : (
                 <>
-                  <section className="arena-center">
+                  <section className={`arena-center ${playback ? 'is-scoring' : ''}`}>
                     {playback ? (
                       <>
                         <div className="scoring-top-row">
                           <div
+                            key={playback.done ? 'done' : playback.stepIndex}
                             className={`floating-banner ${playback.floatingTone}`}
                             style={{ cursor: 'pointer', marginBottom: 0 }}
                             onClick={() => (playback.done ? finishScoring() : tickScoringStep())}
@@ -120,7 +341,7 @@ export function App() {
                           </button>
                         </div>
                         <div className="played-row">
-                          {playback.played.map((p) => {
+                          {playback.played.map((p, idx) => {
                             const isActive =
                               !playback.done &&
                               playback.activeUid === p.card.uid &&
@@ -131,7 +352,11 @@ export function App() {
                                 key={p.card.uid}
                                 card={p.card}
                                 revealZh
+                                lowPower={settings.lowPower}
+                                dealDelayMs={idx * 60}
+                                fxId={`played-card-${p.card.uid}`}
                                 activeScore={isActive}
+                                juiceKey={isActive ? playback.stepIndex + 1 : 0}
                                 fizzled={!p.correct && !isShattered}
                                 shattered={isShattered}
                                 popBadge={
@@ -158,10 +383,14 @@ export function App() {
                   </section>
 
                   <section className="hand-zone">
-                    <div className="hand-fan">
+                    <div ref={handFanRef} className="hand-fan">
                       {bottomCards.map((card, i) => {
-                        const mid = (bottomCards.length - 1) / 2;
-                        const dist = i - mid;
+                        const slot = computeFanSlot(
+                          i,
+                          bottomCards.length,
+                          playback || isDiscarding ? null : hoveredHandIdx,
+                        );
+                        const isSelected = !playback && selected.includes(card.uid);
                         const isHeldTrigger = Boolean(
                           playback &&
                             !playback.done &&
@@ -169,28 +398,57 @@ export function App() {
                             playback.activeUid === card.uid,
                         );
                         const isDimmed = Boolean(playback && !isHeldTrigger);
+                        const isCardDiscarding = discardingUids.includes(card.uid);
                         return (
-                          <WordCard
+                          <div
                             key={card.uid}
-                            card={card}
-                            selected={!playback && selected.includes(card.uid)}
-                            activeScore={isHeldTrigger}
-                            dimmed={isDimmed}
-                            tutorialGlow={!playback && isTutorialHighlightedCard(tutorialStep, card.wordId)}
-                            popBadge={
-                              isHeldTrigger && playback
-                                ? {
-                                    text: playback.floatingText,
-                                    tone: playback.floatingTone,
-                                    key: playback.stepIndex,
-                                  }
-                                : null
-                            }
-                            hotkey={playback ? undefined : i + 1}
-                            fanAngle={dist * 3.2}
-                            fanOffsetY={Math.abs(dist) * 4.5}
-                            onClick={playback ? undefined : () => toggleSelect(card.uid)}
-                          />
+                            data-flip-key={card.uid}
+                            className={[
+                              'hand-flip-slot',
+                              isSelected ? 'is-selected' : '',
+                              isHeldTrigger ? 'is-active-score' : '',
+                              isCardDiscarding ? 'is-discarding' : '',
+                            ]
+                              .filter(Boolean)
+                              .join(' ')}
+                          >
+                            <WordCard
+                              card={card}
+                              selected={isSelected}
+                              activeScore={isHeldTrigger}
+                              dimmed={isDimmed}
+                              discarding={isCardDiscarding}
+                              dealDelayMs={dealDelayMap.get(card.uid)}
+                              lowPower={settings.lowPower}
+                              fxId={`hand-card-${card.uid}`}
+                              juiceKey={isHeldTrigger && playback ? playback.stepIndex + 1 : 0}
+                              tutorialGlow={!playback && isTutorialHighlightedCard(tutorialStep, card.wordId)}
+                              popBadge={
+                                isHeldTrigger && playback
+                                  ? {
+                                      text: playback.floatingText,
+                                      tone: playback.floatingTone,
+                                      key: playback.stepIndex,
+                                    }
+                                  : null
+                              }
+                              hotkey={playback ? undefined : i + 1}
+                              fanAngle={slot.angleDeg}
+                              fanOffsetY={slot.offsetY}
+                              hoverNudgeX={slot.nudgeX}
+                              onHoverChange={
+                                playback || isDiscarding
+                                  ? undefined
+                                  : (hovering) =>
+                                      setHoveredHandIdx((prev) =>
+                                        hovering ? i : prev === i ? null : prev,
+                                      )
+                              }
+                              onClick={
+                                playback || isDiscarding ? undefined : () => toggleSelect(card.uid)
+                              }
+                            />
+                          </div>
                         );
                       })}
                     </div>
@@ -198,22 +456,30 @@ export function App() {
                     <div className="action-bar">
                       <button
                         className="px-btn blue"
-                        disabled={phase !== 'play' || selected.length === 0 || handsLeft <= 0}
+                        disabled={phase !== 'play' || selected.length === 0 || handsLeft <= 0 || isDiscarding}
                         onClick={startPlay}
                       >
                         {tr(settings.lang, 'playHand')}
                       </button>
                       <button
                         className="px-btn red"
-                        disabled={phase !== 'play' || selected.length === 0 || discardsLeft <= 0}
-                        onClick={discardSelected}
+                        disabled={phase !== 'play' || selected.length === 0 || discardsLeft <= 0 || isDiscarding}
+                        onClick={handleDiscard}
                       >
                         {tr(settings.lang, 'discard')}
                       </button>
-                      <button className="px-btn sm" disabled={phase !== 'play' || selected.length === 0} onClick={clearSelection}>
+                      <button
+                        className="px-btn sm"
+                        disabled={phase !== 'play' || selected.length === 0 || isDiscarding}
+                        onClick={clearSelection}
+                      >
                         {tr(settings.lang, 'clearSel')}
                       </button>
-                      <button className="px-btn sm" disabled={phase !== 'play'} onClick={toggleSort}>
+                      <button
+                        className="px-btn sm"
+                        disabled={phase !== 'play' || isDiscarding}
+                        onClick={toggleSort}
+                      >
                         {sortMode === 'pos' ? tr(settings.lang, 'sortPos') : tr(settings.lang, 'sortTheme')}
                       </button>
                     </div>

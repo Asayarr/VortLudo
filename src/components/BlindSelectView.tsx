@@ -3,6 +3,7 @@ import { getTutorialBlind } from '@/engine/tutorial';
 import { SKIP_TAG_BY_ID } from '@/data/tags';
 import { useGameStore } from '@/engine/runStore';
 import { tr } from '@/i18n/strings';
+import { emitFx } from '@/motion/fxBus';
 
 export function BlindSelectView() {
   const ante = useGameStore((s) => s.ante);
@@ -44,13 +45,14 @@ export function BlindSelectView() {
           return (
             <div
               key={idx}
-              className={`blind-col ${b.kind === 'boss' ? 'boss' : ''} ${isCurrent ? 'current' : ''} ${isPast ? 'past' : ''}`}
+              className={`blind-col blind-col-enter ${b.kind === 'boss' ? 'boss' : ''} ${isCurrent ? 'current' : ''} ${isPast ? 'past' : ''}`}
+              style={{ animationDelay: `${idx * 85}ms` }}
             >
               <div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <span style={{ fontSize: 11, color: '#9eb0c0' }}>ROUND {idx + 1}/3</span>
                   <span
-                    className="num"
+                    className={`num ${isCurrent ? 'blind-current-badge' : ''}`}
                     style={{
                       fontSize: 11,
                       padding: '2px 6px',
@@ -117,9 +119,18 @@ export function BlindSelectView() {
                 </button>
                 {idx < 2 ? (
                   <button
+                    data-fx-id={`blind-skip-${idx}`}
                     className={`px-btn sm gold ${tutorialStep === 'blind_skip' && isCurrent ? 'tut-glow' : ''}`}
                     disabled={!isCurrent}
-                    onClick={skipCurrentBlind}
+                    onClick={() => {
+                      emitFx({
+                        type: 'burst',
+                        tone: 'money',
+                        selector: `[data-fx-id="blind-skip-${idx}"]`,
+                        count: 12,
+                      });
+                      skipCurrentBlind();
+                    }}
                   >
                     {tr(lang, 'skipBlind')}
                   </button>

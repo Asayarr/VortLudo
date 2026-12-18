@@ -1,9 +1,11 @@
+import { useEffect, useRef, useState } from 'react';
 import { useGameStore } from '@/engine/runStore';
 import { BOSSES, MAX_ANTE } from '@/engine/blinds';
 import { evaluateHand } from '@/engine/evaluateHand';
 import { getLeveledRank } from '@/data/planets';
 import { getWord } from '@/data/vocab';
 import { tr } from '@/i18n/strings';
+import { useRollingNumber } from '@/motion/useRollingNumber';
 import { ZamenhofCompanion } from './ZamenhofCompanion';
 
 export function SidebarHud() {
@@ -56,7 +58,7 @@ export function SidebarHud() {
         ? 'Respondu por poentoj'
         : '答对词义即可结算';
 
-  const pct = Math.min(100, Math.round((score / Math.max(1, blind.target)) * 100));
+  const pct = Math.min(100, Math.max(0, (score / Math.max(1, blind.target)) * 100));
   const liveProd = Math.floor(displayChips * displayMult);
   const isScoringLive = Boolean(playback && liveProd > 0);
   const flameLevel =
@@ -67,6 +69,46 @@ export function SidebarHud() {
           ? 1
           : 0
       : 0;
+
+  const rolledScore = useRollingNumber(score, 280, lowPower);
+  const rolledChips = useRollingNumber(displayChips, 220, lowPower);
+  const rolledMult = useRollingNumber(displayMult, 220, lowPower);
+  const rolledProd = useRollingNumber(liveProd, 260, lowPower);
+  const rolledMoney = useRollingNumber(money, 260, lowPower);
+
+  const [scoreSurge, setScoreSurge] = useState(0);
+  const [chipsHit, setChipsHit] = useState(0);
+  const [multHit, setMultHit] = useState(0);
+  const [moneyPop, setMoneyPop] = useState(0);
+
+  const prevScoreRef = useRef(score);
+  const prevChipsRef = useRef(displayChips);
+  const prevMultRef = useRef(displayMult);
+  const prevMoneyRef = useRef(money);
+
+  useEffect(() => {
+    if (score > prevScoreRef.current) setScoreSurge((n) => n + 1);
+    prevScoreRef.current = score;
+  }, [score]);
+
+  useEffect(() => {
+    if (displayChips !== prevChipsRef.current && (playback || displayChips > 0)) {
+      setChipsHit((n) => n + 1);
+    }
+    prevChipsRef.current = displayChips;
+  }, [displayChips, playback]);
+
+  useEffect(() => {
+    if (displayMult !== prevMultRef.current && (playback || displayMult > 0)) {
+      setMultHit((n) => n + 1);
+    }
+    prevMultRef.current = displayMult;
+  }, [displayMult, playback]);
+
+  useEffect(() => {
+    if (money !== prevMoneyRef.current) setMoneyPop((n) => n + 1);
+    prevMoneyRef.current = money;
+  }, [money]);
 
   return (
     <aside className="px-panel sidebar">
@@ -88,15 +130,26 @@ export function SidebarHud() {
         </div>
         <div className="target-row" style={{ marginTop: 4 }}>
           <span>{tr(lang, 'currentScore')}</span>
-          <span className="score-num">{score}</span>
+          <span
+            key={scoreSurge > 0 ? `score-${scoreSurge}` : 'score-0'}
+            className={`score-num ${scoreSurge > 0 && !lowPower ? 'score-surge' : ''}`}
+          >
+            {rolledScore}
+          </span>
         </div>
         <div className="progress-track">
-          <div className="progress-fill" style={{ width: `${pct}%` }} />
+          <div
+            className="progress-fill progress-fill-gpu"
+            style={{ width: '100%', transformOrigin: 'left center', transform: `scaleX(${pct / 100})` }}
+          />
         </div>
       </div>
 
-      <div className={`calc-box ${playback && !playback.done ? 'hot' : ''} ${flameLevel === 2 ? 'flame-blue' : flameLevel === 1 ? 'flame-orange' : ''}`}>
-        {flameLevel > 0 && <div className="calc-flames" aria-hidden />}
+      <div
+        data-fx-id="calc-box"
+        className={`calc-box ${playback && !playback.done ? 'hot' : ''} ${flameLevel === 2 ? 'flame-blue' : flameLevel === 1 ? 'flame-orange' : ''}`}
+      >
+        {flameLevel > 0 && <div className="calc-flames" style={{ opacity: 0.42 }} aria-hidden />}
         <div className="calc-rank-name">
           {rankTitle}
           {activeLevel > 1 && (
@@ -107,17 +160,23 @@ export function SidebarHud() {
         </div>
         <div className="calc-rank-sub">{rankSub}</div>
         <div className="calc-formula">
-          <div key={`c-${displayChips}`} className={`pill-chips ${playback ? 'pill-bump' : ''}`}>
-            {displayChips}
+          <div
+            key={`c-${chipsHit}`}
+            className={`pill-chips ${chipsHit > 0 && !lowPower ? 'pill-hit-chips' : playback ? 'pill-bump' : ''}`}
+          >
+            {rolledChips}
           </div>
           <span className="pill-x">×</span>
-          <div key={`m-${displayMult}`} className={`pill-mult ${playback ? 'pill-bump' : ''}`}>
-            {displayMult}
+          <div
+            key={`m-${multHit}`}
+            className={`pill-mult ${multHit > 0 && !lowPower ? 'pill-hit-mult' : playback ? 'pill-bump' : ''}`}
+          >
+            {rolledMult}
           </div>
         </div>
         {isScoringLive && (
           <div className={`calc-live-total num ${flameLevel === 2 ? 'mega' : flameLevel === 1 ? 'blaze' : ''}`}>
-            = {liveProd}
+            = {rolledProd}
           </div>
         )}
       </div>
@@ -131,12 +190,18 @@ export function SidebarHud() {
           <div className="stat-label">{tr(lang, 'discards')}</div>
           <div className="stat-val red">{discardsLeft}</div>
         </div>
-        <div className="stat-tile">
+        <div className="stat-tile" data-fx-id="money-tile">
           <div className="stat-label">{tr(lang, 'money')}</div>
-          <div className="stat-val gold">${money}</div>
+          <div
+            key={`money-${moneyPop}`}
+            className={`stat-val gold ${moneyPop > 0 && !lowPower ? 'money-pop' : ''}`}
+          >
+            ${rolledMoney}
+          </div>
         </div>
         <button
           type="button"
+          data-fx-id="deck-tile"
           className="stat-tile stat-tile-btn"
           onClick={() => setModal('deck')}
           title="点击检视完整牌库、花色与词族分布"

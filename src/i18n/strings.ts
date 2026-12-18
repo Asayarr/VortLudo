@@ -47,7 +47,7 @@ export const STRINGS = {
     topbarHintWeb: '世界语词游 Web 版 · 本地浏览器自动存档 · F11 全屏',
   },
   eo: {
-    brandSub: 'ESPERANTA KARTO-LUDO · v1.2',
+    brandSub: 'ESPERANTA KARTO-LUDO · v1.3',
     startRun: 'NOVA LUDO (EKI!)',
     startTutorial: 'Lernilo (教程)',
     vortaro: 'Vortaro',

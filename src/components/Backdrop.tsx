@@ -17,6 +17,7 @@ const FRAG = `
 precision highp float;
 uniform vec2 uRes;
 uniform float uTime;
+uniform float uBoost;
 uniform vec3 uA;
 uniform vec3 uB;
 uniform vec3 uC;
@@ -25,8 +26,9 @@ void main(){
   vec2 fc = floor(gl_FragCoord.xy / px) * px;
   vec2 uv = (fc - 0.5 * uRes) / length(uRes);
   float r = length(uv);
-  float ang = atan(uv.y, uv.x) - 3.2 * r + uTime * 0.07;
-  vec2 p = vec2(cos(ang), sin(ang)) * r * 26.0;
+  float twist = 3.2 + uBoost * 0.45;
+  float ang = atan(uv.y, uv.x) - twist * r + uTime * 0.07;
+  vec2 p = vec2(cos(ang), sin(ang)) * r * (26.0 + uBoost * 1.6);
   vec2 q = p;
   float t = uTime * 0.6;
   for (int i = 0; i < 5; i++) {
@@ -34,13 +36,14 @@ void main(){
     p += 0.5 * vec2(cos(5.11 + 0.35 * q.y + t * 0.131), sin(q.x - 0.113 * t));
     p -= cos(p.x + p.y) - sin(p.x * 0.711 - p.y);
   }
-  float paint = clamp(length(p) * 0.022, 0.0, 2.0);
+  float paint = clamp(length(p) * (0.022 + uBoost * 0.0016), 0.0, 2.0);
   float ca = max(0.0, 1.0 - 2.0 * abs(1.0 - paint));
   float cb = max(0.0, 1.0 - 2.0 * abs(paint));
   float cc = 1.0 - min(1.0, ca + cb);
   vec3 col = uA * ca + uB * cb + uC * cc;
-  col *= 0.78 + 0.22 * (1.0 - r * 1.4);
-  gl_FragColor = vec4(col, 1.0);
+  float vig = 0.78 + 0.22 * (1.0 - r * 1.4);
+  col = col * (vig + uBoost * 0.06) + uA * (ca * uBoost * 0.085);
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
 }`;
 
 function compile(gl: WebGLRenderingContext, type: number, src: string) {
@@ -50,12 +53,22 @@ function compile(gl: WebGLRenderingContext, type: number, src: string) {
   return s;
 }
 
-export function SwirlBackground({ palette, lowPower }: { palette: Palette; lowPower: boolean }) {
+export function SwirlBackground({
+  palette,
+  lowPower,
+  intensity = 0,
+}: {
+  palette: Palette;
+  lowPower: boolean;
+  intensity?: number;
+}) {
   const ref = useRef<HTMLCanvasElement>(null);
   const target = useRef(PALETTES[palette]);
   const lowRef = useRef(lowPower);
+  const targetIntensityRef = useRef(0);
   target.current = PALETTES[palette];
   lowRef.current = lowPower;
+  targetIntensityRef.current = Math.max(0, Math.min(1.6, intensity));
 
   useEffect(() => {
     const canvas = ref.current!;
@@ -74,9 +87,11 @@ export function SwirlBackground({ palette, lowPower }: { palette: Palette; lowPo
     gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
     const uRes = gl.getUniformLocation(prog, 'uRes');
     const uTime = gl.getUniformLocation(prog, 'uTime');
+    const uBoost = gl.getUniformLocation(prog, 'uBoost');
     const uCol = ['uA', 'uB', 'uC'].map((n) => gl.getUniformLocation(prog, n));
 
     const cur = target.current.map((c) => [...c]);
+    let curIntensity = 0;
     let raf = 0;
     let last = performance.now();
     let time = 20;
@@ -94,12 +109,16 @@ export function SwirlBackground({ palette, lowPower }: { palette: Palette; lowPo
     const frame = (now: number) => {
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
-      if (!lowRef.current) time += dt;
+      if (!lowRef.current) {
+        curIntensity += (targetIntensityRef.current - curIntensity) * Math.min(1, dt * 3.0);
+        time += dt * (1 + curIntensity * 0.65);
+      }
       const k = Math.min(1, dt * 2.5);
       for (let i = 0; i < 3; i++)
         for (let j = 0; j < 3; j++) cur[i][j] += (target.current[i][j] - cur[i][j]) * k;
       gl.uniform2f(uRes, canvas.width, canvas.height);
       gl.uniform1f(uTime, time);
+      gl.uniform1f(uBoost, lowRef.current ? 0 : curIntensity);
       uCol.forEach((u, i) => gl.uniform3f(u, cur[i][0], cur[i][1], cur[i][2]));
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       raf = requestAnimationFrame(frame);

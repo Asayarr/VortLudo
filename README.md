@@ -11,7 +11,7 @@
 [![Platform](https://img.shields.io/badge/platform-Web%20%7C%20Windows%20x64-2e8df0?style=flat-square)](#在线网页版与桌面端下载)
 [![Stack](https://img.shields.io/badge/Tauri%20v2-React%2019%20%2B%20TypeScript-f5b935?style=flat-square)](#技术栈与目录结构)
 [![Vocab](https://img.shields.io/badge/Vocab-799%20Words%20%2B%2045%20Tabelvortoj-c482ff?style=flat-square)](#核心特色)
-[![Tests](https://img.shields.io/badge/Vitest-895%20Passing-38c26d?style=flat-square)](#本地开发与构建)
+[![Tests](https://img.shields.io/badge/Vitest-909%20Passing-38c26d?style=flat-square)](#本地开发与构建)
 
 [立即在线试玩（Web）](https://asayarr.github.io/VortLudo/) · [Esperanta Fasado (`?lang=eo`)](https://asayarr.github.io/VortLudo/?lang=eo) · [下载桌面版](https://github.com/Asayarr/VortLudo/releases/latest) · [核心玩法](#牌型阶梯与基础分) · [自定义词表](#自定义导入词表)
 
@@ -46,8 +46,8 @@
 
 | 发行文件 | 说明 |
 | :--- | :--- |
-| `VortLudo-v1.2.0-Windows-x64.exe` | 单文件绿色免安装版，下载双击即玩（约 4.1 MB） |
-| `VortLudo-v1.2.0-Windows-x64.zip` | 便携压缩包（内含 `VortLudo.exe` 与 `README.md`） |
+| `VortLudo-v1.3.0-Windows-x64.exe` | 单文件绿色免安装版，下载双击即玩（约 4.1 MB） |
+| `VortLudo-v1.3.0-Windows-x64.zip` | 便携压缩包（内含 `VortLudo.exe` 与 `README.md`） |
 | `SHA256SUMS.txt` | 发行包 SHA-256 校验值 |
 
 > **运行要求**：Windows 10 / 11（64 位），使用系统内置 Edge WebView2 运行时；无需联网，全部词库、音效与世界语语音合成均 100% 本地离线运行。
@@ -64,8 +64,9 @@
 
 ### 2. 原汁原味的暗黑像素牌桌肉鸽
 - **6 步交互式新手教程（Lernilo）**：由柴门霍夫博士手把手带打的 2 分钟实操局，覆盖反义对决、钢铁手牌、词族燃火、小丑左右排序、撕魔导修牌包、跳关标签与毕业考官实战（不污染正式统计，自带防翻车护栏）。
-- **逐张锚定结算演出 & 爆分火焰**：打出牌、留在手牌中的钢铁卡与顶部小丑逐一弹跳摇晃并弹出对应数值气泡；实时分数达标燃起**橙红烈焰**，超目标 `2×` 升级为**蓝紫核爆烈焰**；支持 `1× / 2×` 倍速切换与点击快进。
-- **17 张词缀小丑牌**：涵盖前后缀协同、速答赏金、彩蛋 `KS-Volontulo` 以及联动 45 关联词矩阵的 **`45 宫格大师（Tabel-Mastro）`**（每点亮 5 格永久 `+2` 倍率，满 45 格 `+18` 倍率）。支持顶部 `◀ ▶` 自由调整结算顺序。
+- **60fps《小丑牌》级物理动效与像素粒子演出（v1.3）**：纯 TS 弹簧阻尼 3D 词卡（独立相位呼吸摇曳、选中保留 3D 倾斜与动态阴影、悬停邻牌避让、FLIP 排序滑移、世界语绿星 3D 翻牌、弃牌凌空右飞）、60fps 像素粒子画布（筹码/倍率/×倍率爆发、玻璃碎裂多边形碴、旋转金币弧线飞入、计分盒真像素橘焰/蓝紫等离子火、过关彩带）、滚轮跳字 HUD、过关逐行响币 Cash-Out 点钞，并完整支持低功耗与系统减弱动态降级。
+- **逐张锚定结算演出 & 爆分火焰**：打出牌、留在手牌中的钢铁卡与顶部小丑渐进加速逐一弹跳摇晃并弹出对应数值气泡；实时分数达标燃起**橙红烈焰**，超目标 `2×` 升级为**蓝紫核爆烈焰**；支持 `1× / 2×` 倍速切换与点击快进。
+- **17 张词缀小丑牌**：涵盖前后缀协同、速答赏金、彩蛋 `KS-Volontulo` 以及联动 45 关联词矩阵的 **`45 宫格大师（Tabel-Mastro）`**（每点亮 5 格永久 `+2` 倍率，满 45 格 `+18` 倍率）。支持顶部 `◀ ▶` 按钮或**鼠标直接拖拽**自由调整结算顺序。
 - **4 种卡牌材质 + 3 种闪卡镀层（自由叠加）**：
   - **材质**：玻璃卡（答对 `×2`，答错必碎 / 答对 25% 碎裂移除）、钢铁卡（留手牌每次结算 `×1.5`）、黄金卡（留手牌过关 `+$3`）、幸运卡（35% `+15` 倍率 / 20% `+$4`）。
   - **镀层**：闪箔（`+50` 筹码）、全息（`+10` 倍率）、多彩（`×1.5` 倍率），均带鼠标联动反光特效。

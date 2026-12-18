@@ -1,8 +1,10 @@
+import { useEffect } from 'react';
 import { BOOSTER_PACK_BY_ID } from '@/data/packs';
 import { JOKER_BY_ID, MAX_JOKERS } from '@/data/jokers';
 import { PLANET_BY_RANK } from '@/data/planets';
 import { CONSUMABLE_BY_ID } from '@/data/consumables';
 import { useGameStore } from '@/engine/runStore';
+import { emitFx } from '@/motion/fxBus';
 import { WordCard } from './WordCard';
 
 export function BoosterPackModal() {
@@ -10,6 +12,7 @@ export function BoosterPackModal() {
   const packSelectedUids = useGameStore((s) => s.packSelectedUids);
   const handLevels = useGameStore((s) => s.handLevels);
   const jokersCount = useGameStore((s) => s.jokers.length);
+  const lowPower = useGameStore((s) => s.save.settings.lowPower);
   const pickPackWord = useGameStore((s) => s.pickPackWord);
   const pickPackJoker = useGameStore((s) => s.pickPackJoker);
   const pickPackPlanet = useGameStore((s) => s.pickPackPlanet);
@@ -17,13 +20,21 @@ export function BoosterPackModal() {
   const usePackConsumable = useGameStore((s) => s.usePackConsumable);
   const skipOpenPack = useGameStore((s) => s.skipOpenPack);
 
+  const openPackId = openPack?.packId;
+  useEffect(() => {
+    if (!openPackId || lowPower) return;
+    const packMeta = BOOSTER_PACK_BY_ID[openPackId];
+    emitFx({ type: 'packRip', accent: packMeta.accent });
+  }, [openPackId, openPack, lowPower]);
+
   if (!openPack) return null;
   const meta = BOOSTER_PACK_BY_ID[openPack.packId];
 
   return (
-    <div className="modal-backdrop">
-      <div className="px-panel modal-box pack-modal-box" style={{ borderColor: meta.accent }}>
-        <div className="pack-rip-header">
+    <div className="modal-backdrop modal-backdrop-enter">
+      <div className="px-panel modal-box modal-box-enter pack-modal-box" style={{ borderColor: meta.accent }}>
+        <div className="pack-rip-header" style={{ position: 'relative', overflow: 'hidden' }}>
+          <div className="pack-rip-flash" aria-hidden="true" />
           <div className="pack-rip-glyph" style={{ color: meta.accent }}>
             {meta.glyph}
           </div>
@@ -45,9 +56,24 @@ export function BoosterPackModal() {
         {openPack.packId === 'vortpako' && (
           <div className="pack-card-stage">
             {openPack.cards.map((card, i) => (
-              <div key={card.uid} className="pack-stagger-item" style={{ animationDelay: `${i * 70}ms` }}>
-                <WordCard card={card} revealZh onClick={() => pickPackWord(card.uid)} />
-              </div>
+              <WordCard
+                key={card.uid}
+                card={card}
+                revealZh
+                flipOnMount
+                dealDelayMs={i * 95}
+                lowPower={lowPower}
+                fxId={`pack-card-${card.uid}`}
+                onClick={() => {
+                  emitFx({
+                    type: 'burst',
+                    tone: 'chips',
+                    selector: `[data-fx-id="pack-card-${card.uid}"]`,
+                    count: 12,
+                  });
+                  pickPackWord(card.uid);
+                }}
+              />
             ))}
           </div>
         )}
@@ -62,7 +88,8 @@ export function BoosterPackModal() {
                 return (
                   <div
                     key={id}
-                    className={`shop-joker-item pack-joker-pick ${def.rarity} pack-stagger-item`}
+                    data-fx-id={`pack-joker-${id}`}
+                    className={`shop-joker-item shop-offer-card pack-joker-pick ${def.rarity} pack-stagger-item`}
                     style={{ animationDelay: `${i * 80}ms` }}
                   >
                     <div>
@@ -77,7 +104,15 @@ export function BoosterPackModal() {
                     <button
                       className="px-btn sm gold"
                       disabled={jokersCount >= MAX_JOKERS}
-                      onClick={() => pickPackJoker(id)}
+                      onClick={() => {
+                        emitFx({
+                          type: 'burst',
+                          tone: 'money',
+                          selector: `[data-fx-id="pack-joker-${id}"]`,
+                          count: 14,
+                        });
+                        pickPackJoker(id);
+                      }}
                     >
                       {jokersCount >= MAX_JOKERS ? '小丑槽已满' : '收入槽位'}
                     </button>
@@ -96,7 +131,8 @@ export function BoosterPackModal() {
               return (
                 <div
                   key={rankId}
-                  className="shop-joker-item pack-joker-pick pack-stagger-item"
+                  data-fx-id={`pack-planet-${rankId}`}
+                  className="shop-joker-item shop-offer-card pack-joker-pick pack-stagger-item"
                   style={{ borderColor: '#3687c7', background: '#132436', animationDelay: `${i * 80}ms` }}
                 >
                   <div>
@@ -111,7 +147,18 @@ export function BoosterPackModal() {
                       +{p.addChips} 筹码 / +{p.addMult} 倍率
                     </div>
                   </div>
-                  <button className="px-btn sm blue" onClick={() => pickPackPlanet(rankId)}>
+                  <button
+                    className="px-btn sm blue"
+                    onClick={() => {
+                      emitFx({
+                        type: 'burst',
+                        tone: 'chips',
+                        selector: `[data-fx-id="pack-planet-${rankId}"]`,
+                        count: 16,
+                      });
+                      pickPackPlanet(rankId);
+                    }}
+                  >
                     立刻升级
                   </button>
                 </div>
@@ -131,7 +178,8 @@ export function BoosterPackModal() {
                 return (
                   <div
                     key={id}
-                    className="shop-joker-item pack-joker-pick pack-stagger-item"
+                    data-fx-id={`pack-cons-${id}`}
+                    className="shop-joker-item shop-offer-card pack-joker-pick pack-stagger-item"
                     style={{
                       borderColor: ready ? '#c482ff' : '#5b3c85',
                       background: '#221633',
@@ -145,7 +193,28 @@ export function BoosterPackModal() {
                     </div>
                     <button
                       className={`px-btn sm ${ready ? 'green' : ''}`}
-                      onClick={() => usePackConsumable(id)}
+                      onClick={() => {
+                        if (ready) {
+                          if (def.needsSelection && packSelectedUids.length > 0) {
+                            packSelectedUids.forEach((uid) => {
+                              emitFx({
+                                type: 'burst',
+                                tone: 'xmult',
+                                selector: `[data-fx-id="pack-prev-${uid}"]`,
+                                count: 14,
+                              });
+                            });
+                          } else {
+                            emitFx({
+                              type: 'burst',
+                              tone: 'xmult',
+                              selector: `[data-fx-id="pack-cons-${id}"]`,
+                              count: 14,
+                            });
+                          }
+                        }
+                        usePackConsumable(id);
+                      }}
                     >
                       {!def.needsSelection
                         ? '立即发动'
@@ -165,11 +234,14 @@ export function BoosterPackModal() {
                 从当前牌库现场抽出的 5 张预览词卡（已选 <span className="num">{packSelectedUids.length}</span> 张）：
               </div>
               <div className="pack-card-stage">
-                {openPack.previewHand.map((card) => (
+                {openPack.previewHand.map((card, i) => (
                   <WordCard
                     key={card.uid}
                     card={card}
                     revealZh
+                    dealDelayMs={i * 65}
+                    lowPower={lowPower}
+                    fxId={`pack-prev-${card.uid}`}
                     selected={packSelectedUids.includes(card.uid)}
                     onClick={() => togglePackPreviewCard(card.uid)}
                   />

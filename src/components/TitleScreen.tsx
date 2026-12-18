@@ -1,7 +1,9 @@
+import { useState } from 'react';
 import { useGameStore } from '@/engine/runStore';
 import { ALL_THEMES, THEME_ZH, getAllVocab } from '@/data/vocab';
 import { JOKERS } from '@/data/jokers';
 import { tr } from '@/i18n/strings';
+import { computeFanSlot } from '@/motion/spring';
 import { WordCard } from './WordCard';
 import { ZamenhofCompanion } from './ZamenhofCompanion';
 
@@ -19,8 +21,10 @@ export function TitleScreen() {
   const stats = useGameStore((s) => s.save.stats);
   const tutorialCompleted = useGameStore((s) => s.save.tutorialCompleted);
   const lang = useGameStore((s) => s.save.settings.lang);
+  const lowPower = useGameStore((s) => s.save.settings.lowPower);
   const enabledThemes = useGameStore((s) => s.save.enabledThemes);
   const toggleTheme = useGameStore((s) => s.toggleTheme);
+  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
 
   return (
     <main className="title-screen">
@@ -31,15 +35,26 @@ export function TitleScreen() {
       </div>
 
       <div className="title-cards-preview">
-        {SHOWCASE.map((c, i) => (
-          <WordCard
-            key={c.uid}
-            card={c}
-            revealZh
-            fanAngle={(i - 1.5) * 6}
-            fanOffsetY={Math.abs(i - 1.5) * 6}
-          />
-        ))}
+        {SHOWCASE.map((c, i) => {
+          const slot = computeFanSlot(i, SHOWCASE.length, hoveredIdx);
+          return (
+            <WordCard
+              key={c.uid}
+              card={c}
+              revealZh
+              flipOnMount
+              dealDelayMs={i * 95}
+              lowPower={lowPower}
+              fxId={`title-card-${c.uid}`}
+              fanAngle={slot.angleDeg * 1.4}
+              fanOffsetY={slot.offsetY * 1.15}
+              hoverNudgeX={slot.nudgeX}
+              onHoverChange={(hovering) =>
+                setHoveredIdx((prev) => (hovering ? i : prev === i ? null : prev))
+              }
+            />
+          );
+        })}
       </div>
 
       <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', justifyContent: 'center' }}>

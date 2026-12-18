@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { RANK_ORDER } from '@/engine/evaluateHand';
 import { getLeveledRank } from '@/data/planets';
 import { SUITS } from '@/engine/morphology';
@@ -7,6 +7,8 @@ import type { HandRankId } from '@/types/game';
 import { WordCard } from './WordCard';
 import { sfx } from '@/audio/sfx';
 import { speakEsperanto } from '@/audio/eoSpeech';
+import { emitFx } from '@/motion/fxBus';
+import { useRollingNumber } from '@/motion/useRollingNumber';
 
 const RANK_DEMOS: Record<HandRankId, { wordIds: string[]; tip: string }> = {
   radika4: {
@@ -55,6 +57,7 @@ export function HelpModal() {
   const modal = useGameStore((s) => s.modal);
   const setModal = useGameStore((s) => s.setModal);
   const handLevels = useGameStore((s) => s.handLevels);
+  const lowPower = useGameStore((s) => s.save.settings.lowPower);
   const [activeRank, setActiveRank] = useState<HandRankId>('radika4');
   const [animStep, setAnimStep] = useState(0);
   const [replayKey, setReplayKey] = useState(0);
@@ -86,8 +89,8 @@ export function HelpModal() {
   };
 
   return (
-    <div className="modal-backdrop" onClick={() => setModal('none')}>
-      <div className="px-panel modal-box wide" onClick={(e) => e.stopPropagation()}>
+    <div className="modal-backdrop modal-backdrop-enter" onClick={() => setModal('none')}>
+      <div className="px-panel modal-box modal-box-enter wide" onClick={(e) => e.stopPropagation()}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div>
             <div style={{ fontSize: 22, fontWeight: 700, color: '#f5b935' }}>世界语牌型与花色交互演示</div>
@@ -171,6 +174,8 @@ export function HelpModal() {
                     card={{ uid: `demo-${wid}`, wordId: wid, edition: idx === 0 && activeRank === 'radika4' ? 'polychrome' : 'base' }}
                     revealZh
                     activeScore={animStep === idx + 1}
+                    juiceKey={animStep === idx + 1 ? animStep : 0}
+                    lowPower={lowPower}
                   />
                 </div>
               ))}
@@ -208,8 +213,8 @@ export function SettingsModal() {
   const acc = stats.answered > 0 ? Math.round((stats.correct / stats.answered) * 100) : 0;
 
   return (
-    <div className="modal-backdrop" onClick={() => setModal('none')}>
-      <div className="px-panel modal-box" onClick={(e) => e.stopPropagation()}>
+    <div className="modal-backdrop modal-backdrop-enter" onClick={() => setModal('none')}>
+      <div className="px-panel modal-box modal-box-enter" onClick={(e) => e.stopPropagation()}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div style={{ fontSize: 22, fontWeight: 700 }}>设置与战绩</div>
           <button className="px-btn sm red" onClick={() => setModal('none')}>
@@ -339,35 +344,124 @@ export function SettingsModal() {
   );
 }
 
+interface CashoutRow {
+  key: string;
+  label: ReactNode;
+  amount: number;
+}
+
 export function RoundOverlays() {
   const phase = useGameStore((s) => s.phase);
   const summary = useGameStore((s) => s.roundSummary);
   const score = useGameStore((s) => s.score);
   const blind = useGameStore((s) => s.blind);
   const ante = useGameStore((s) => s.ante);
+  const lowPower = useGameStore((s) => s.save.settings.lowPower);
   const openShop = useGameStore((s) => s.openShop);
   const continueEndless = useGameStore((s) => s.continueEndless);
   const startNewRun = useGameStore((s) => s.startNewRun);
   const goTitle = useGameStore((s) => s.goTitle);
 
+  const cashoutRows = useMemo<CashoutRow[]>(() => {
+    if (!summary) return [];
+    const rows: CashoutRow[] = [
+      { key: 'blind', label: '盲注基础赏金：', amount: summary.blindReward },
+      { key: 'hands', label: '剩余出牌奖励：', amount: summary.handsBonus },
+      {
+        key: 'interest',
+        label: (
+          <>
+            金币利息（每 <span className="num">$5</span> 得 <span className="num">$1</span>）：
+          </>
+        ),
+        amount: summary.interest,
+      },
+    ];
+    if (summary.goldCardBonus > 0) {
+      rows.push({
+        key: 'gold',
+        label: (
+          <>
+            手牌黄金卡红利（<span className="num">{summary.goldCardCount}</span> 张 ×{' '}
+            <span className="num">$3</span>）：
+          </>
+        ),
+        amount: summary.goldCardBonus,
+      });
+    }
+    return rows;
+  }, [summary]);
+
+  const [revealedCount, setRevealedCount] = useState(0);
+
+  // 逐行响币揭晓 Cash-Out 结算条目
+  useEffect(() => {
+    if (phase !== 'round_clear' || !summary) {
+      setRevealedCount(0);
+      return;
+    }
+    if (lowPower) {
+      setRevealedCount(cashoutRows.length);
+      return;
+    }
+    setRevealedCount(0);
+    const timers: number[] = [];
+    cashoutRows.forEach((_, idx) => {
+      const t = window.setTimeout(() => {
+        setRevealedCount(idx + 1);
+        sfx.coin();
+      }, (idx + 1) * 150);
+      timers.push(t);
+    });
+    return () => {
+      timers.forEach((t) => window.clearTimeout(t));
+    };
+  }, [phase, summary, cashoutRows, lowPower]);
+
+  // 通关 / 毕业彩纸礼花
+  useEffect(() => {
+    if (lowPower) return;
+    if (phase === 'round_clear') {
+      emitFx({ type: 'confetti', palette: 'clear' });
+    } else if (phase === 'victory' || phase === 'tutorial_complete') {
+      emitFx({ type: 'confetti', palette: 'victory' });
+    }
+  }, [phase, lowPower]);
+
+  const revealedTotal =
+    phase === 'round_clear' && summary
+      ? lowPower || revealedCount >= cashoutRows.length
+        ? summary.totalEarned
+        : cashoutRows.slice(0, revealedCount).reduce((sum, r) => sum + r.amount, 0)
+      : 0;
+  const displayedTotal = useRollingNumber(revealedTotal, 220, lowPower);
+
   if (phase === 'round_clear' && summary) {
     return (
-      <div className="modal-backdrop">
-        <div className="px-panel modal-box" style={{ textAlign: 'center', maxWidth: 440 }}>
+      <div className="modal-backdrop modal-backdrop-enter">
+        <div className="px-panel modal-box modal-box-enter" style={{ textAlign: 'center', maxWidth: 440 }}>
           <div style={{ fontSize: 28, fontWeight: 700, color: '#38c26d' }}>BLINDO VENKITA!</div>
           <div style={{ fontSize: 14, color: '#b4bec7', marginBottom: 14 }}>{summary.blind.zh} 已攻克！</div>
           <div style={{ background: '#10161c', padding: 12, borderRadius: 6, textAlign: 'left', lineHeight: 2 }}>
-            <div>盲注基础赏金：<span className="num" style={{ color: '#f5b935' }}>+${summary.blindReward}</span></div>
-            <div>剩余出牌奖励：<span className="num" style={{ color: '#f5b935' }}>+${summary.handsBonus}</span></div>
-            <div>金币利息（每 <span className="num">$5</span> 得 <span className="num">$1</span>）：<span className="num" style={{ color: '#f5b935' }}>+${summary.interest}</span></div>
-            {summary.goldCardBonus > 0 && (
-              <div>
-                手牌黄金卡红利（<span className="num">{summary.goldCardCount}</span> 张 × <span className="num">$3</span>）：
-                <span className="num" style={{ color: '#f5b935' }}>+${summary.goldCardBonus}</span>
+            {cashoutRows.slice(0, revealedCount).map((row) => (
+              <div key={row.key} className="cashout-row" style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span>{row.label}</span>
+                <span className="num" style={{ color: '#f5b935', fontWeight: 700 }}>+${row.amount}</span>
               </div>
-            )}
-            <div style={{ borderTop: '1px dashed #455868', marginTop: 6, paddingTop: 6, color: '#f5b935', fontWeight: 700 }}>
-              本轮共获得：<span className="num">+${summary.totalEarned}</span>
+            ))}
+            <div
+              style={{
+                borderTop: '1px dashed #455868',
+                marginTop: 6,
+                paddingTop: 6,
+                color: '#f5b935',
+                fontWeight: 700,
+                display: 'flex',
+                justifyContent: 'space-between',
+              }}
+            >
+              <span>本轮共获得：</span>
+              <span className="num">+${displayedTotal}</span>
             </div>
           </div>
           <button className="px-btn gold" style={{ marginTop: 16, width: '100%' }} onClick={openShop}>
@@ -380,8 +474,8 @@ export function RoundOverlays() {
 
   if (phase === 'tutorial_complete') {
     return (
-      <div className="modal-backdrop">
-        <div className="px-panel modal-box" style={{ textAlign: 'center', maxWidth: 480, borderColor: '#f5b935' }}>
+      <div className="modal-backdrop modal-backdrop-enter">
+        <div className="px-panel modal-box modal-box-enter" style={{ textAlign: 'center', maxWidth: 480, borderColor: '#f5b935' }}>
           <div style={{ fontSize: 13, color: '#38c26d', fontWeight: 700, letterSpacing: 1 }}>
             DR. ZAMENHOF · DIPLOMO
           </div>
@@ -422,8 +516,8 @@ export function RoundOverlays() {
 
   if (phase === 'victory') {
     return (
-      <div className="modal-backdrop">
-        <div className="px-panel modal-box" style={{ textAlign: 'center', maxWidth: 460 }}>
+      <div className="modal-backdrop modal-backdrop-enter">
+        <div className="px-panel modal-box modal-box-enter" style={{ textAlign: 'center', maxWidth: 460 }}>
           <div style={{ fontSize: 34, fontWeight: 700, color: '#f5b935' }}>★ GRATULON! ★</div>
           <div style={{ fontSize: 16, margin: '8px 0 14px' }}>
             恭喜通关 VortLudo 全部 8 个 Ante！
@@ -449,8 +543,8 @@ export function RoundOverlays() {
 
   if (phase === 'gameover') {
     return (
-      <div className="modal-backdrop">
-        <div className="px-panel modal-box" style={{ textAlign: 'center', maxWidth: 440 }}>
+      <div className="modal-backdrop modal-backdrop-enter">
+        <div className="px-panel modal-box modal-box-enter" style={{ textAlign: 'center', maxWidth: 440 }}>
           <div style={{ fontSize: 32, fontWeight: 700, color: '#ff4542' }}>LUDO FINITA</div>
           <div style={{ fontSize: 15, margin: '8px 0 14px' }}>
             倒在 Ante {ante} · {blind.zh}（{score} / {blind.target} 分）

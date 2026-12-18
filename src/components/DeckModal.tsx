@@ -65,8 +65,8 @@ export function DeckModal() {
         }));
 
   return (
-    <div className="modal-backdrop" onClick={() => setModal('none')}>
-      <div className="px-panel modal-box" style={{ maxWidth: 820 }} onClick={(e) => e.stopPropagation()}>
+    <div className="modal-backdrop modal-backdrop-enter" onClick={() => setModal('none')}>
+      <div className="px-panel modal-box modal-box-enter" style={{ maxWidth: 820 }} onClick={(e) => e.stopPropagation()}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
           <div>
             <div style={{ fontSize: 22, fontWeight: 700, color: '#f5b935' }}>
