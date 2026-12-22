@@ -25,14 +25,14 @@ export function QuizModal() {
 
   // 开启自动朗读时，在显示世界语题目或揭晓答案时离线合成朗读
   useEffect(() => {
-    if (!quiz || !q || !autoSpeak) return;
+    if (!quiz || !q || !autoSpeak || q.silent) return;
     const word = getWord(q.wordId);
     if (!quiz.feedback && (q.mode === 'eo2zh' || q.mode === 'tf')) {
       void speakEsperanto(word.eo);
     } else if (quiz.feedback && (q.mode === 'zh2eo' || q.mode === 'affix')) {
       void speakEsperanto(word.eo);
     }
-  }, [quiz?.index, !!quiz?.feedback, q?.wordId, q?.mode, autoSpeak]);
+  }, [quiz?.index, !!quiz?.feedback, q?.wordId, q?.mode, q?.silent, autoSpeak]);
 
   // Boss 限时倒计时
   useEffect(() => {
@@ -81,6 +81,7 @@ export function QuizModal() {
     if (!quiz || !q) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'r' || e.key === 'R') {
+        if (q.silent) return;
         if (q.mode === 'eo2zh' || q.mode === 'tf' || quiz.feedback) {
           void speakEsperanto(getWord(q.wordId).eo);
         }
@@ -144,7 +145,7 @@ export function QuizModal() {
 
         <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 10, fontSize: 12, color: '#b4bec7' }}>
           <span>{q.subPrompt}</span>
-          {canSpeakNow && (
+          {canSpeakNow && !q.silent && (
             <button
               className="top-btn"
               onClick={() => void speakEsperanto(word.eo)}
@@ -190,7 +191,7 @@ export function QuizModal() {
               </span>
             </div>
             <div style={{ fontSize: 12, color: '#d7e0e8', marginTop: 4 }}>
-              构词：{parts.map((p) => p.text).join(' + ')}　|　例句：{word.exEo}（{word.exZh}）
+              构词：{parts.map((p) => p.text).join(' + ')}　|　{q.silent ? '[无声考官封锁朗读与例句]' : `例句：${word.exEo}（${word.exZh}）`}
             </div>
           </div>
         )}

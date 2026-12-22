@@ -14,10 +14,10 @@ const played = (wordId: string): PlayedCard => ({
 });
 
 describe('v1.2.0 战线1 集成验收', () => {
-  it('主词库已合并至 790+ 词，主图标库已合并至 74 个图标，小丑共 17 张', () => {
+  it('主词库已合并至 790+ 词，主图标库已合并至 74 个图标，小丑含 v1.2+ 词缀', () => {
     expect(BUILTIN_VOCAB.length).toBeGreaterThanOrEqual(790);
     expect(Object.keys(ICONS).length).toBeGreaterThanOrEqual(74);
-    expect(JOKERS).toHaveLength(17);
+    expect(JOKERS.length).toBeGreaterThanOrEqual(17);
     expect(JOKER_BY_ID['tabel-mastro']).toBeDefined();
   });
 

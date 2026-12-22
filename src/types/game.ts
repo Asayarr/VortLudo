@@ -76,7 +76,20 @@ export type JokerId =
   | 'il'
   | 'vortaro-mastro'
   | 'senfina-scio'
-  | 'tabel-mastro';
+  | 'tabel-mastro'
+  | 'ad'
+  | 'ig'
+  | 'igx'
+  | 'ebl'
+  | 'ind'
+  | 'an'
+  | 'ar'
+  | 'em'
+  | 'ec'
+  | 'dis'
+  | 'mis'
+  | 'pra'
+  | 'bo';
 
 export interface JokerDef {
   id: JokerId;
@@ -123,7 +136,79 @@ export interface BoosterPackDef {
   accent: string;
 }
 
-export type BossId = 'muta' | 'rapida' | 'avara' | 'nebulo' | 'muro' | 'kateno';
+export type BossId =
+  | 'muta'
+  | 'rapida'
+  | 'avara'
+  | 'nebulo'
+  | 'muro'
+  | 'kateno'
+  | 'silento'
+  | 'imposto'
+  | 'rigida'
+  | 'spektro';
+
+/** 6 套特色起始牌组 */
+export type StarterDeckId = 'verda' | 'afiksa' | 'vitra' | 'radika' | 'ks' | 'malpeza';
+
+export interface StarterDeckDef {
+  id: StarterDeckId;
+  glyph: string;
+  eo: string;
+  zh: string;
+  tagline: string;
+  desc: string;
+  accent: string;
+  deckSize: number;
+  handsDelta: number;
+  discardsDelta: number;
+  handSizeDelta: number;
+  jokerSlotsDelta: number;
+  startMoneyDelta: number;
+  rerollDelta: number;
+  interestCapDelta: number;
+  packScrollDiscount: number;
+  startingJokers: JokerId[];
+  startingConsumables: ConsumableId[];
+}
+
+/** 5 阶筹码难度梯队 */
+export type StakeId = 'blanka' | 'ruga' | 'verda' | 'nigra' | 'ora';
+
+export interface StakeDef {
+  id: StakeId;
+  tier: number;
+  glyph: string;
+  eo: string;
+  zh: string;
+  desc: string;
+  cumulativeDesc: string;
+  color: string;
+  ringColor: string;
+}
+
+/** 10 张商店永久优惠券（每底注刷新 1 张） */
+export type VoucherId =
+  | 'granda-mano'
+  | 'ekstra-ludo'
+  | 'ekstra-forjeto'
+  | 'ora-banko'
+  | 'butika-rabato'
+  | 'merkat-ekspansio'
+  | 'senpaga-refreso'
+  | 'jokera-krono'
+  | 'brileto-beno'
+  | 'stela-observatorio';
+
+export interface VoucherDef {
+  id: VoucherId;
+  glyph: string;
+  eo: string;
+  zh: string;
+  desc: string;
+  price: number;
+  accent: string;
+}
 
 export interface BlindDef {
   kind: 'small' | 'big' | 'boss';
@@ -148,10 +233,11 @@ export interface SrsRecord {
 export type ScoreTone = 'chips' | 'mult' | 'xmult' | 'money' | 'bad' | 'neutral';
 
 export interface ScoreStep {
-  kind: 'base' | 'card' | 'edition' | 'enhancement' | 'held' | 'joker' | 'shatter' | 'fizzle';
-  source?: 'played' | 'hand' | 'joker';
+  kind: 'base' | 'card' | 'edition' | 'enhancement' | 'held' | 'joker' | 'voucher' | 'shatter' | 'fizzle';
+  source?: 'played' | 'hand' | 'joker' | 'voucher';
   uid?: string;
   jokerId?: JokerId;
+  voucherId?: VoucherId;
   text: string;
   tone: ScoreTone;
   chips: number;
@@ -198,6 +284,7 @@ export interface QuizQuestion {
   correctIndex: number;
   timeLimitMs: number;
   hideIcon?: boolean;
+  silent?: boolean;
 }
 
 export interface Settings {
@@ -232,4 +319,12 @@ export interface SaveData {
   tutorialCompleted: boolean;
   /** 在 45 关联词矩阵中已点亮掌握的关联词 ID */
   correlativeMastery: string[];
+  /** 上次选择的起始牌组 */
+  selectedDeck: StarterDeckId;
+  /** 上次选择的筹码难度 */
+  selectedStake: StakeId;
+  /** 每个牌组已通关过的筹码难度记录 */
+  deckClears: Partial<Record<StarterDeckId, StakeId[]>>;
+  /** 历史曾购买过的永久优惠券 */
+  seenVouchers: VoucherId[];
 }

@@ -1,9 +1,9 @@
 import { useEffect } from 'react';
 import { BOOSTER_PACK_BY_ID } from '@/data/packs';
-import { JOKER_BY_ID, MAX_JOKERS } from '@/data/jokers';
+import { JOKER_BY_ID } from '@/data/jokers';
 import { PLANET_BY_RANK } from '@/data/planets';
 import { CONSUMABLE_BY_ID } from '@/data/consumables';
-import { useGameStore } from '@/engine/runStore';
+import { getMaxJokers, useGameStore } from '@/engine/runStore';
 import { emitFx } from '@/motion/fxBus';
 import { WordCard } from './WordCard';
 
@@ -12,6 +12,9 @@ export function BoosterPackModal() {
   const packSelectedUids = useGameStore((s) => s.packSelectedUids);
   const handLevels = useGameStore((s) => s.handLevels);
   const jokersCount = useGameStore((s) => s.jokers.length);
+  const deckId = useGameStore((s) => s.deckId);
+  const vouchers = useGameStore((s) => s.vouchers);
+  const maxJokers = getMaxJokers(deckId, vouchers);
   const lowPower = useGameStore((s) => s.save.settings.lowPower);
   const pickPackWord = useGameStore((s) => s.pickPackWord);
   const pickPackJoker = useGameStore((s) => s.pickPackJoker);
@@ -45,7 +48,7 @@ export function BoosterPackModal() {
             <div style={{ fontSize: 12, color: '#cbd5df', marginTop: 2 }}>
               {openPack.packId === 'vortpako' && '撕开卡袋！点击下方任意 1 张词卡收入本局牌库'}
               {openPack.packId === 'jokerpako' &&
-                `撕开盲盒！挑 1 张词缀小丑立刻装备（当前小丑槽 ${jokersCount}/${MAX_JOKERS}）`}
+                `撕开盲盒！挑 1 张词缀小丑立刻装备（当前小丑槽 ${jokersCount}/${maxJokers}）`}
               {openPack.packId === 'planedpako' && '星图展开！挑 1 张星球卷轴立刻永久提升牌型等级'}
               {openPack.packId === 'rulajpako' &&
                 '先点选下方 1 张（瘦身剪刀可选 1~2 张）牌库词卡，再点上方卷轴当场生效！'}
@@ -103,7 +106,7 @@ export function BoosterPackModal() {
                     </div>
                     <button
                       className="px-btn sm gold"
-                      disabled={jokersCount >= MAX_JOKERS}
+                      disabled={jokersCount >= maxJokers}
                       onClick={() => {
                         emitFx({
                           type: 'burst',
@@ -114,7 +117,7 @@ export function BoosterPackModal() {
                         pickPackJoker(id);
                       }}
                     >
-                      {jokersCount >= MAX_JOKERS ? '小丑槽已满' : '收入槽位'}
+                      {jokersCount >= maxJokers ? '小丑槽已满' : '收入槽位'}
                     </button>
                   </div>
                 );

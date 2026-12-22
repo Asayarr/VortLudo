@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
-import { JOKER_BY_ID, MAX_JOKERS } from '@/data/jokers';
+import { JOKER_BY_ID } from '@/data/jokers';
+import { VOUCHER_BY_ID } from '@/data/vouchers';
 import { CONSUMABLE_BY_ID, MAX_CONSUMABLES } from '@/data/consumables';
-import { useGameStore } from '@/engine/runStore';
+import { getMaxJokers, useGameStore } from '@/engine/runStore';
 import { sfx } from '@/audio/sfx';
 import { emitFx } from '@/motion/fxBus';
 import { useFlipLayout } from '@/motion/useFlipLayout';
@@ -24,6 +25,9 @@ interface DragSession {
 
 export function JokerBar() {
   const jokers = useGameStore((s) => s.jokers);
+  const deckId = useGameStore((s) => s.deckId);
+  const vouchers = useGameStore((s) => s.vouchers);
+  const maxJokers = getMaxJokers(deckId, vouchers);
   const consumables = useGameStore((s) => s.consumables);
   const playback = useGameStore((s) => s.playback);
   const activeJokerId = playback?.activeJokerId ?? null;
@@ -161,13 +165,13 @@ export function JokerBar() {
     sellJoker(idx);
   };
 
-  const emptyJokers = Math.max(0, MAX_JOKERS - jokers.length);
+  const emptyJokers = Math.max(0, maxJokers - jokers.length);
   const emptyCons = Math.max(0, MAX_CONSUMABLES - consumables.length);
 
   return (
-    <section className="px-panel joker-bar">
+    <section className="px-panel joker-bar" data-joker-slots={maxJokers}>
       <span className="joker-slot-label">
-        小丑 {jokers.length}/{MAX_JOKERS}
+        小丑 {jokers.length}/{maxJokers}
       </span>
       <div className="joker-list" ref={listRef}>
         {jokers.map((id, idx) => {
@@ -291,6 +295,26 @@ export function JokerBar() {
           </div>
         ))}
       </div>
+
+      {vouchers.length > 0 && (
+        <div className="voucher-strip" title="已购永久优惠券">
+          <span className="voucher-strip-label">券</span>
+          {vouchers.map((vid) => {
+            const def = VOUCHER_BY_ID[vid];
+            if (!def) return null;
+            return (
+              <span
+                key={vid}
+                className="voucher-pill"
+                style={{ borderColor: def.accent }}
+                title={`${def.zh} (${def.eo})\n${def.desc}`}
+              >
+                {def.glyph}
+              </span>
+            );
+          })}
+        </div>
+      )}
     </section>
   );
 }

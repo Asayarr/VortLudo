@@ -91,6 +91,10 @@ const POKE_QUIPS = [
   '答错别慌！错题权重会自动提高，越打越牢固！',
   '手里留够 $5 就有 $1 利息，像个真正的小丑牌高手一样理财！',
   '点击顶部小丑牌的 ◀ ▶ 可以调整结算顺序，把 ×倍率 放右边！',
+  '商店右侧的永久优惠券 Kupono 每底注只卖 1 枚，买下就是整局的被动加成！',
+  '无声考官 Silento 会封住朗读和例句，只能靠词形和构词硬猜了！',
+  '税吏 Imposto 会封锁金币利息，开战前先把钱花在刀刃上！',
+  '筹码升到 nigra 与 ora，商店更贵、盲注更狠，稳住小丑阵容再冲！',
 ];
 
 const ZamenhofPortrait = memo(function ZamenhofPortrait({
@@ -141,6 +145,8 @@ export function ZamenhofCompanion({ compact = false }: { compact?: boolean }) {
   const quiz = useGameStore((s) => s.quiz);
   const playback = useGameStore((s) => s.playback);
   const tutorialStep = useGameStore((s) => s.tutorialStep);
+  const vouchers = useGameStore((s) => s.vouchers);
+  const stakeId = useGameStore((s) => s.stakeId);
 
   const [blink, setBlink] = useState(false);
   const [talk, setTalk] = useState(false);
@@ -174,13 +180,16 @@ export function ZamenhofCompanion({ compact = false }: { compact?: boolean }) {
       return { mood: 'oops', line: 'Ne rezignu! 错词已经记进复习池，再战一局！' };
     }
     if (phase === 'blind_select') {
+      if (stakeId === 'ora') return { mood: 'oops', line: 'Ora Ĵetono! 金筹码传奇难度，每一枚金币都要精打细算！' };
+      if (stakeId === 'nigra') return { mood: 'thinking', line: 'Nigra Ĵetono 黑筹码！弃牌变少刷新更贵，稳住节奏～' };
       return { mood: 'thinking', line: '看清右侧 Boss 规则！要稳扎稳打还是跳过小盲注拿强力标签？' };
     }
     if (phase === 'round_clear') {
       return { mood: 'happy', line: 'Bonege! 漂亮通关，去商店挑张词缀小丑吧！' };
     }
     if (phase === 'shop') {
-      return { mood: 'thinking', line: '逛商店啦！记得把 ×倍率 小丑放最右边哦～' };
+      if (vouchers.length > 0) return { mood: 'happy', line: `已握有 ${vouchers.length} 枚永久优惠券 Kupono！被动加成全程在线～` };
+      return { mood: 'thinking', line: '逛商店啦！记得看右侧永久优惠券 Kupono，买下全局生效哦～' };
     }
     if (phase === 'quiz' && quiz?.feedback) {
       return quiz.feedback.correct
@@ -203,11 +212,15 @@ export function ZamenhofCompanion({ compact = false }: { compact?: boolean }) {
       }
       if (rank) return { mood: 'thinking', line: `当前「${rank.zh}」(${rank.chips}×${rank.mult})，还能凑同根或反义吗？` };
     }
+    if (blind.boss === 'silento') return { mood: 'thinking', line: 'Silento 无声考官！读音与例句全封锁，认准词根吧！' };
+    if (blind.boss === 'imposto') return { mood: 'oops', line: 'Imposto 税吏来收税啦，这一关金币利息要泡汤！' };
+    if (blind.boss === 'rigida') return { mood: 'thinking', line: 'La Rigida 僵化巨像禁止弃牌！把手牌潜力全榨出来！' };
+    if (blind.boss === 'spektro') return { mood: 'thinking', line: 'La Spektro 构词幽灵来袭！带词缀词卡全考构词拼装！' };
     if (blind.kind === 'boss') {
       return { mood: 'thinking', line: `小心 Boss「${blind.zh}」的特殊规则！` };
     }
     return { mood: 'idle', line: '点我可看世界语冷知识～挑 1-4 张牌出击！' };
-  }, [phase, blind, hand, selected, quiz, playback, tutorialStep]);
+  }, [phase, blind, hand, selected, quiz, playback, tutorialStep, vouchers.length, stakeId]);
 
   const activeLine = pokeLine ?? autoState.line;
   const activeMood: ZamenhofMood = pokeLine ? 'happy' : autoState.mood;

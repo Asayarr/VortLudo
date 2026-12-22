@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ALL_THEMES, THEME_ZH, getAllVocab } from '@/data/vocab';
 import { JOKERS } from '@/data/jokers';
+import { VOUCHERS } from '@/data/vouchers';
 import { SUITS, labelParts, normalizeEsperanto } from '@/engine/morphology';
 import { analyzePhonetics } from '@/engine/phonetics';
 import { masteryOf } from '@/engine/srs';
@@ -21,12 +22,13 @@ export function VortaroModal() {
   const setModal = useGameStore((s) => s.setModal);
   const srs = useGameStore((s) => s.save.srs);
   const seenJokers = useGameStore((s) => s.save.seenJokers);
+  const seenVouchers = useGameStore((s) => s.save.seenVouchers);
   const customWords = useGameStore((s) => s.save.customWords);
   const correlativeMastery = useGameStore((s) => s.save.correlativeMastery);
   const importCustomWords = useGameStore((s) => s.importCustomWords);
   const toggleCorrelativeMastery = useGameStore((s) => s.toggleCorrelativeMastery);
 
-  const [tab, setTab] = useState<'words' | 'tree' | 'correlatives' | 'jokers' | 'import'>('words');
+  const [tab, setTab] = useState<'words' | 'tree' | 'correlatives' | 'jokers' | 'vouchers' | 'import'>('words');
   const [query, setQuery] = useState('');
   const [posFilter, setPosFilter] = useState<'all' | PartOfSpeech>('all');
   const [themeFilter, setThemeFilter] = useState<'all' | Theme>('all');
@@ -86,6 +88,9 @@ export function VortaroModal() {
             </button>
             <button className={`px-btn sm ${tab === 'jokers' ? 'gold' : ''}`} onClick={() => setTab('jokers')}>
               小丑 ({seenJokers.length}/{JOKERS.length})
+            </button>
+            <button className={`px-btn sm ${tab === 'vouchers' ? 'gold' : ''}`} onClick={() => setTab('vouchers')}>
+              优惠券 ({seenVouchers.length}/{VOUCHERS.length})
             </button>
             <button className={`px-btn sm ${tab === 'import' ? 'green' : ''}`} onClick={() => setTab('import')}>
               导入词表
@@ -225,6 +230,32 @@ export function VortaroModal() {
                     {j.zh} ({j.name})
                   </div>
                   <div style={{ fontSize: 12, color: '#cbd5df', lineHeight: 1.35 }}>{j.desc}</div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {tab === 'vouchers' && (
+          <div className="vortaro-grid" style={{ marginTop: 14 }}>
+            {VOUCHERS.map((v) => {
+              const seen = seenVouchers.includes(v.id);
+              return (
+                <div
+                  key={v.id}
+                  className="vortaro-item"
+                  style={{ opacity: seen ? 1 : 0.65, flexDirection: 'column', gap: 5, borderColor: seen ? v.accent : undefined }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
+                    <span style={{ fontSize: 20, fontWeight: 700, color: v.accent }}>{v.glyph}</span>
+                    <span style={{ fontSize: 11, color: seen ? '#38c26d' : '#94a3b0' }}>
+                      {seen ? '已收集' : '未入手'} · ${v.price}
+                    </span>
+                  </div>
+                  <div style={{ fontWeight: 700 }}>
+                    {v.zh} ({v.eo})
+                  </div>
+                  <div style={{ fontSize: 12, color: '#cbd5df', lineHeight: 1.35 }}>{v.desc}</div>
                 </div>
               );
             })}

@@ -1,9 +1,10 @@
 import { useState, type MouseEvent } from 'react';
-import { JOKER_BY_ID, MAX_JOKERS } from '@/data/jokers';
+import { JOKER_BY_ID } from '@/data/jokers';
+import { VOUCHER_BY_ID } from '@/data/vouchers';
 import { CONSUMABLE_BY_ID, MAX_CONSUMABLES } from '@/data/consumables';
 import { PLANET_BY_RANK } from '@/data/planets';
 import { BOOSTER_PACK_BY_ID } from '@/data/packs';
-import { shopPrice, useGameStore } from '@/engine/runStore';
+import { getEffectiveShopPrice, getMaxJokers, useGameStore } from '@/engine/runStore';
 import { tr } from '@/i18n/strings';
 import { emitFx } from '@/motion/fxBus';
 
@@ -20,6 +21,13 @@ export function ShopView() {
   const buyConsumable = useGameStore((s) => s.buyConsumable);
   const buyPlanet = useGameStore((s) => s.buyPlanet);
   const buyPack = useGameStore((s) => s.buyPack);
+  const buyVoucher = useGameStore((s) => s.buyVoucher);
+  const deckId = useGameStore((s) => s.deckId);
+  const stakeId = useGameStore((s) => s.stakeId);
+  const vouchers = useGameStore((s) => s.vouchers);
+  const maxJokers = getMaxJokers(deckId, vouchers);
+  const priceOf = (base: number, kind: 'joker' | 'planet' | 'pack' | 'consumable' | 'voucher') =>
+    getEffectiveShopPrice(base, shop?.halfPrice ?? false, vouchers, stakeId, kind, deckId);
   const rerollShop = useGameStore((s) => s.rerollShop);
   const nextBlind = useGameStore((s) => s.nextBlind);
   const [rerollSeq, setRerollSeq] = useState(0);
@@ -84,7 +92,7 @@ export function ShopView() {
             {shop.jokers.length === 0 && <div style={{ color: '#8b99a6', fontSize: 13 }}>全部小丑已拥有！</div>}
             {shop.jokers.map((offer, idx) => {
               const def = JOKER_BY_ID[offer.id];
-              const cost = shopPrice(def.price, shop.halfPrice);
+              const cost = priceOf(def.price, 'joker');
               const tutHighlight = tutorialStep === 'shop_jokers' && !offer.sold;
               return (
                 <div
@@ -104,7 +112,7 @@ export function ShopView() {
                     className="px-btn sm gold"
                     disabled={offer.sold || money < cost}
                     onClick={() => {
-                      if (!offer.sold && money >= cost && jokersCount < MAX_JOKERS) {
+                      if (!offer.sold && money >= cost && jokersCount < maxJokers) {
                         emitFx({
                           type: 'burst',
                           tone: 'money',
@@ -127,7 +135,7 @@ export function ShopView() {
             <div className="shop-offers" key={`planets-${rerollSeq}`}>
               {shop.planets.map((offer, idx) => {
                 const p = PLANET_BY_RANK[offer.id];
-                const cost = shopPrice(p.price, shop.halfPrice);
+                const cost = priceOf(p.price, 'planet');
                 const curLv = handLevels[offer.id] ?? 1;
                 return (
                   <div
@@ -176,7 +184,7 @@ export function ShopView() {
           </div>
         </div>
 
-        <div className="shop-section" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div className="shop-section" style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
           <div>
             <div style={{ fontWeight: 700, fontSize: 14, color: '#f5b935' }}>
               密封补充包 Pakoj（撕开开盲盒 / 现场改造牌库！）
@@ -184,7 +192,7 @@ export function ShopView() {
             <div className="pack-shelf">
               {shop.packs.map((offer, idx) => {
                 const def = BOOSTER_PACK_BY_ID[offer.id];
-                const cost = shopPrice(def.price, shop.halfPrice);
+                const cost = priceOf(def.price, 'pack');
                 const tutPack = tutorialStep === 'shop_pack' && offer.id === 'rulajpako' && !offer.sold;
                 return (
                   <div
@@ -211,7 +219,7 @@ export function ShopView() {
                     </div>
                     <button
                       className="px-btn sm gold"
-                      style={{ width: '100%', marginTop: 8 }}
+                      style={{ width: '100%', marginTop: 5 }}
                       disabled={offer.sold || money < cost}
                       onClick={() => {
                         if (!offer.sold && money >= cost) {
@@ -233,12 +241,51 @@ export function ShopView() {
             </div>
           </div>
 
-          <div style={{ borderTop: '2px dashed #364757', paddingTop: 10 }}>
+          {tutorialStep === null && (
+            <div className="shop-voucher-card-wrap">
+              {shop.voucher ? (() => {
+                const vdef = VOUCHER_BY_ID[shop.voucher.id];
+                if (!vdef) return null;
+                const vcost = priceOf(vdef.price, 'voucher');
+                const sold = shop.voucher.sold;
+                return (
+                  <div className={`shop-voucher-card ${sold ? 'sold' : ''}`} data-fx-id="shop-voucher" style={{ borderColor: vdef.accent }}>
+                    <div className="shop-voucher-glyph" style={{ color: vdef.accent }}>{vdef.glyph}</div>
+                    <div className="shop-voucher-body">
+                      <div className="shop-voucher-head">{tr(lang, 'voucherTitle')}</div>
+                      <div style={{ fontWeight: 800, fontSize: 13 }}>
+                        {vdef.zh} <span style={{ fontSize: 10, color: '#9eb0c0' }}>{vdef.eo}</span>
+                      </div>
+                      <div style={{ fontSize: 11, color: '#e8dcc0', lineHeight: 1.3 }}>{vdef.desc}</div>
+                    </div>
+                    <button
+                      className="px-btn sm gold"
+                      disabled={sold || money < vcost}
+                      onClick={() => {
+                        if (!sold && money >= vcost) {
+                          emitFx({ type: 'burst', tone: 'money', selector: '[data-fx-id="shop-voucher"]', count: 16 });
+                        }
+                        buyVoucher();
+                      }}
+                    >
+                      {sold ? '已购入' : <>购买 <span className="num">${vcost}</span></>}
+                    </button>
+                  </div>
+                );
+              })() : (
+                <div className="shop-voucher-card sold">
+                  <div className="shop-voucher-body">已集齐全部永久优惠券！</div>
+                </div>
+              )}
+            </div>
+          )}
+
+          <div style={{ borderTop: '2px dashed #364757', paddingTop: 6 }}>
             <div style={{ fontWeight: 700, fontSize: 14, color: '#d5a8ff' }}>构词与修牌卷轴（买进顶部槽，对局中使用）</div>
             <div className="shop-offers" key={`cons-${rerollSeq}`}>
               {shop.consumables.map((offer, idx) => {
                 const def = CONSUMABLE_BY_ID[offer.id];
-                const cost = shopPrice(def.price, shop.halfPrice);
+                const cost = priceOf(def.price, 'consumable');
                 return (
                   <div
                     key={`${offer.id}-${idx}`}

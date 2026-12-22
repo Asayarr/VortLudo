@@ -376,14 +376,14 @@ export function App() {
                     ) : (
                       <div style={{ textAlign: 'center', color: 'rgba(244,239,226,0.72)', fontSize: 14 }}>
                         {selected.length === 0
-                          ? '点击下方 1~4 张词卡（或按数字键 1-7）组成牌型，再点「出牌作答」'
+                          ? `点击下方 1~${blind.boss === 'silento' ? 3 : 4} 张词卡（或按数字键 1-${Math.max(1, bottomCards.length)}）组成牌型，再点「出牌作答」`
                           : `已选 ${selected.length} 张牌 · 按 Space 出牌答题，或按 D 弃牌换新`}
                       </div>
                     )}
                   </section>
 
                   <section className="hand-zone">
-                    <div ref={handFanRef} className="hand-fan">
+                    <div ref={handFanRef} className="hand-fan" data-hand-count={bottomCards.length}>
                       {bottomCards.map((card, i) => {
                         const slot = computeFanSlot(
                           i,

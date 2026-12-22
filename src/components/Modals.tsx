@@ -8,6 +8,8 @@ import { WordCard } from './WordCard';
 import { sfx } from '@/audio/sfx';
 import { speakEsperanto } from '@/audio/eoSpeech';
 import { emitFx } from '@/motion/fxBus';
+import { DECK_BY_ID } from '@/data/decks';
+import { STAKE_BY_ID } from '@/data/stakes';
 import { useRollingNumber } from '@/motion/useRollingNumber';
 
 const RANK_DEMOS: Record<HandRankId, { wordIds: string[]; tip: string }> = {
@@ -361,6 +363,11 @@ export function RoundOverlays() {
   const continueEndless = useGameStore((s) => s.continueEndless);
   const startNewRun = useGameStore((s) => s.startNewRun);
   const goTitle = useGameStore((s) => s.goTitle);
+  const deckId = useGameStore((s) => s.deckId);
+  const stakeId = useGameStore((s) => s.stakeId);
+  const lastClearStamp = useGameStore((s) => s.lastClearStamp);
+  const deckDef = DECK_BY_ID[deckId];
+  const stakeDef = STAKE_BY_ID[stakeId];
 
   const cashoutRows = useMemo<CashoutRow[]>(() => {
     if (!summary) return [];
@@ -377,6 +384,9 @@ export function RoundOverlays() {
         amount: summary.interest,
       },
     ];
+    if (summary.interestBlocked) {
+      rows[2] = { key: 'interest', label: '金币利息（税吏封锁）：', amount: 0 };
+    }
     if (summary.goldCardBonus > 0) {
       rows.push({
         key: 'gold',
@@ -384,6 +394,9 @@ export function RoundOverlays() {
           <>
             手牌黄金卡红利（<span className="num">{summary.goldCardCount}</span> 张 ×{' '}
             <span className="num">$3</span>）：
+            {(summary.goldMultiplier ?? 1) > 1 && (
+              <span style={{ color: '#67c8ff', marginLeft: 4 }}>(钢铁共鸣 ×2)</span>
+            )}
           </>
         ),
         amount: summary.goldCardBonus,
@@ -502,7 +515,7 @@ export function RoundOverlays() {
             <div>• 商店里多留意「魔导修牌包」，用瘦身剪刀删掉散词，凑 4 同根核弹超容易！</div>
           </div>
           <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
-            <button className="px-btn green" onClick={startNewRun}>
+            <button className="px-btn green" onClick={() => startNewRun()}>
               开启第一局正式牌局！
             </button>
             <button className="px-btn" onClick={goTitle}>
@@ -525,11 +538,22 @@ export function RoundOverlays() {
           <div style={{ fontSize: 13, color: '#b4bec7', marginBottom: 16 }}>
             最终盲注得分 {score} / {blind.target}。你可以继续冲击无尽模式，或开启新牌局！
           </div>
+          {deckDef && stakeDef && (
+            <div className="run-badge-row" style={{ justifyContent: 'center', marginBottom: 10 }}>
+              <span style={{ color: deckDef.accent }}>{deckDef.glyph}</span>
+              <span>{deckDef.zh}</span>
+              <span className="stake-dot" style={{ background: stakeDef.color, borderColor: stakeDef.ringColor }} />
+              <span>{stakeDef.zh}</span>
+            </div>
+          )}
+          {lastClearStamp && deckDef && stakeDef && (
+            <div className="clear-stamp">已加盖【{deckDef.zh} · {stakeDef.zh}】通关印章！</div>
+          )}
           <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
             <button className="px-btn gold" onClick={continueEndless}>
               进入无尽模式 ∞
             </button>
-            <button className="px-btn green" onClick={startNewRun}>
+            <button className="px-btn green" onClick={() => startNewRun()}>
               再来一局
             </button>
             <button className="px-btn" onClick={goTitle}>
@@ -553,7 +577,7 @@ export function RoundOverlays() {
             答错的单词已经加入复习权重，下一局更容易抽到它们巩固记忆！
           </div>
           <div style={{ display: 'flex', gap: 10, justifyContent: 'center' }}>
-            <button className="px-btn red" onClick={startNewRun}>
+            <button className="px-btn red" onClick={() => startNewRun()}>
               重新开局
             </button>
             <button className="px-btn" onClick={goTitle}>

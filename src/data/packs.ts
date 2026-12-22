@@ -8,6 +8,7 @@ import type {
   HandRankId,
   JokerId,
   Theme,
+  VoucherId,
   WordEntry,
 } from '@/types/game';
 import { JOKERS } from './jokers';
@@ -85,6 +86,7 @@ export interface OpenPackParams {
   ownedJokers: JokerId[];
   nextUid: () => string;
   rng?: Rng;
+  vouchers?: VoucherId[];
 }
 
 export function generatePackContent({
@@ -95,6 +97,7 @@ export function generatePackContent({
   ownedJokers,
   nextUid,
   rng = Math.random,
+  vouchers,
 }: OpenPackParams): OpenPackState {
   if (packId === 'jokerpako') {
     const unowned = JOKERS.filter((j) => !ownedJokers.includes(j.id));
@@ -141,10 +144,12 @@ export function generatePackContent({
   );
   const fallback = shuffle(allVocab, rng);
 
+  const boosted = Boolean(vouchers?.includes('brileto-beno'));
+  const packSize = boosted ? 5 : 4;
   const chosenWords: WordEntry[] = [];
   const pickedIds = new Set<string>();
   const add = (w: WordEntry) => {
-    if (pickedIds.has(w.id) || chosenWords.length >= 4) return;
+    if (pickedIds.has(w.id) || chosenWords.length >= packSize) return;
     pickedIds.add(w.id);
     chosenWords.push(w);
   };
@@ -155,7 +160,7 @@ export function generatePackContent({
     let edition: CardEdition = 'base';
     let enhancement: CardEnhancement = 'none';
     const roll = rng();
-    if (idx === 0 || roll < 0.48) {
+    if (boosted ? idx < 2 || roll < 0.9 : idx === 0 || roll < 0.48) {
       if (rng() < 0.62) {
         enhancement = PACK_ENHANCEMENTS[Math.floor(rng() * PACK_ENHANCEMENTS.length)];
       } else {

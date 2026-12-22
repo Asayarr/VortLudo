@@ -4,6 +4,8 @@ import { BOSSES, MAX_ANTE } from '@/engine/blinds';
 import { evaluateHand } from '@/engine/evaluateHand';
 import { getLeveledRank } from '@/data/planets';
 import { getWord } from '@/data/vocab';
+import { DECK_BY_ID } from '@/data/decks';
+import { STAKE_BY_ID } from '@/data/stakes';
 import { tr } from '@/i18n/strings';
 import { useRollingNumber } from '@/motion/useRollingNumber';
 import { ZamenhofCompanion } from './ZamenhofCompanion';
@@ -26,6 +28,12 @@ export function SidebarHud() {
   const lowPower = useGameStore((s) => s.save.settings.lowPower);
   const setModal = useGameStore((s) => s.setModal);
   const goTitle = useGameStore((s) => s.goTitle);
+  const deckId = useGameStore((s) => s.deckId);
+  const stakeId = useGameStore((s) => s.stakeId);
+  const vouchers = useGameStore((s) => s.vouchers);
+  const tutorialStep = useGameStore((s) => s.tutorialStep);
+  const deckDef = DECK_BY_ID[deckId];
+  const stakeDef = STAKE_BY_ID[stakeId];
 
   const selectedWords = hand.filter((c) => selected.includes(c.uid)).map((c) => getWord(c.wordId));
   const rawPreview = evaluateHand(selectedWords);
@@ -113,6 +121,16 @@ export function SidebarHud() {
   return (
     <aside className="px-panel sidebar">
       <ZamenhofCompanion compact />
+
+      {tutorialStep === null && deckDef && stakeDef && (
+        <div className="run-badge-row">
+          <span style={{ color: deckDef.accent }}>{deckDef.glyph}</span>
+          <span>{deckDef.zh}</span>
+          <span className="stake-dot" style={{ background: stakeDef.color, borderColor: stakeDef.ringColor }} />
+          <span>{stakeDef.zh}</span>
+          {vouchers.length > 0 && <span className="voucher-count-pill">券×{vouchers.length}</span>}
+        </div>
+      )}
 
       <div className={`blind-banner ${blind.kind === 'boss' ? 'boss' : ''}`}>
         <div className="blind-tag">

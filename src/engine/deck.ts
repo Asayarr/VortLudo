@@ -1,4 +1,4 @@
-import type { CardInstance, Theme, WordEntry } from '@/types/game';
+import type { CardEnhancement, CardInstance, StarterDeckId, Theme, WordEntry } from '@/types/game';
 
 export type Rng = () => number;
 
@@ -89,6 +89,140 @@ export function buildStructuredDeck(
   }));
 }
 
+function poolOf(allVocab: WordEntry[], enabledThemes: Theme[]): WordEntry[] {
+  const themeSet = new Set(enabledThemes);
+  const pool = allVocab.filter((w) => w.custom || themeSet.has(w.theme));
+  return pool.length >= 24 ? pool : allVocab;
+}
+
+/** 通用定向选牌：先整组吃下 primary 词根家族，再补同根词，最后随机补足 */
+function pickBiased(
+  source: WordEntry[],
+  size: number,
+  primary: (w: WordEntry) => boolean,
+  primaryTarget: number,
+  rng: Rng,
+  maxPerFamily = 4,
+): WordEntry[] {
+  const chosen: WordEntry[] = [];
+  const used = new Set<string>();
+  const add = (w: WordEntry) => {
+    if (used.has(w.id) || chosen.length >= size) return false;
+    used.add(w.id);
+    chosen.push(w);
+    return true;
+  };
+  const groups = new Map<string, WordEntry[]>();
+  for (const w of shuffle(source.filter(primary), rng)) {
+    const arr = groups.get(w.root) ?? [];
+    arr.push(w);
+    groups.set(w.root, arr);
+  }
+  const ordered = shuffle([...groups.values()], rng).sort((a, b) => b.length - a.length);
+  let count = 0;
+  for (const fam of ordered) {
+    for (const w of fam.slice(0, maxPerFamily)) {
+      if (count >= primaryTarget) break;
+      if (add(w)) count++;
+    }
+    if (count >= primaryTarget) break;
+  }
+  // 补同根词，凝聚词族
+  const roots = new Set(chosen.map((w) => w.root));
+  for (const w of shuffle(source, rng)) {
+    if (chosen.length >= size) break;
+    if (roots.has(w.root)) add(w);
+  }
+  for (const w of shuffle(source, rng)) {
+    if (chosen.length >= size) break;
+    add(w);
+  }
+  return chosen;
+}
+
+function toCards(words: WordEntry[], nextUid: () => string, rng: Rng): CardInstance[] {
+  return shuffle(words, rng).map((w, i) => ({
+    uid: nextUid(),
+    wordId: w.id,
+    edition: (i === 0 ? 'foil' : 'base') as CardInstance['edition'],
+  }));
+}
+
+function applyEnhancements(
+  cards: CardInstance[],
+  plan: Array<[CardEnhancement, number]>,
+  rng: Rng,
+): CardInstance[] {
+  const idxs = shuffle(
+    cards.map((_, i) => i),
+    rng,
+  );
+  const out = cards.map((c) => ({ ...c }));
+  let p = 0;
+  for (const [enh, n] of plan) {
+    for (let k = 0; k < n && p < idxs.length; k++) out[idxs[p++]].enhancement = enh;
+  }
+  return out;
+}
+
+/** 按起始牌组构建初始牌库 */
+export function buildStarterDeckFor(
+  deckId: StarterDeckId,
+  allVocab: WordEntry[],
+  enabledThemes: Theme[],
+  nextUid: () => string,
+  rng: Rng = Math.random,
+): CardInstance[] {
+  if (deckId === 'verda') return buildStructuredDeck(allVocab, enabledThemes, nextUid, rng);
+  const source = poolOf(allVocab, enabledThemes);
+
+  if (deckId === 'afiksa') {
+    return toCards(pickBiased(source, 32, (w) => w.parts.length >= 3, 24, rng, 5), nextUid, rng);
+  }
+  if (deckId === 'ks') {
+    return toCards(pickBiased(source, 32, (w) => w.theme === 'socia', 20, rng, 5), nextUid, rng);
+  }
+  if (deckId === 'radika') {
+    const byRoot = new Map<string, WordEntry[]>();
+    for (const w of source) byRoot.set(w.root, [...(byRoot.get(w.root) ?? []), w]);
+    const fams = shuffle(
+      [...byRoot.values()].filter((g) => g.length >= 3),
+      rng,
+    ).sort((a, b) => b.length - a.length);
+    const chosen: WordEntry[] = [];
+    const used = new Set<string>();
+    const add = (w: WordEntry) => {
+      if (used.has(w.id) || chosen.length >= 24) return;
+      used.add(w.id);
+      chosen.push(w);
+    };
+    // 4-5 组大词族
+    for (const fam of fams.slice(0, 5)) {
+      for (const w of shuffle(fam, rng).slice(0, 4)) add(w);
+    }
+    // 反义对：mal- 词及其同根词
+    const malFams = shuffle(
+      [...byRoot.values()].filter((g) => g.some((w) => w.parts[0] === 'mal') && g.length >= 2),
+      rng,
+    );
+    for (const fam of malFams) {
+      if (chosen.length >= 24) break;
+      for (const w of fam.slice(0, 2)) add(w);
+    }
+    for (const w of shuffle(source, rng)) {
+      if (chosen.length >= 24) break;
+      add(w);
+    }
+    return toCards(chosen, nextUid, rng);
+  }
+
+  const base = buildStructuredDeck(allVocab, enabledThemes, nextUid, rng);
+  if (deckId === 'vitra') {
+    return applyEnhancements(base, [['glass', 5], ['lucky', 3]], rng);
+  }
+  // malpeza
+  return applyEnhancements(base, [['steel', 2], ['gold', 2]], rng);
+}
 /** 按权重无放回抽取 count 张 */
 export function weightedDraw(
   pile: CardInstance[],

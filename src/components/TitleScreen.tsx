@@ -2,6 +2,10 @@ import { useState } from 'react';
 import { useGameStore } from '@/engine/runStore';
 import { ALL_THEMES, THEME_ZH, getAllVocab } from '@/data/vocab';
 import { JOKERS } from '@/data/jokers';
+import { VOUCHERS } from '@/data/vouchers';
+import { DECK_BY_ID } from '@/data/decks';
+import { STAKE_BY_ID, STAKE_ORDER } from '@/data/stakes';
+import { RunSetupModal } from './RunSetupModal';
 import { tr } from '@/i18n/strings';
 import { computeFanSlot } from '@/motion/spring';
 import { WordCard } from './WordCard';
@@ -22,6 +26,15 @@ export function TitleScreen() {
   const tutorialCompleted = useGameStore((s) => s.save.tutorialCompleted);
   const lang = useGameStore((s) => s.save.settings.lang);
   const lowPower = useGameStore((s) => s.save.settings.lowPower);
+  const modal = useGameStore((s) => s.modal);
+  const selectedDeck = useGameStore((s) => s.save.selectedDeck);
+  const selectedStake = useGameStore((s) => s.save.selectedStake);
+  const deckClears = useGameStore((s) => s.save.deckClears);
+  const deckDef = DECK_BY_ID[selectedDeck];
+  const stakeDef = STAKE_BY_ID[selectedStake];
+  const clearedList = deckClears?.[selectedDeck] ?? [];
+  const bestStakeId = [...STAKE_ORDER].reverse().find((id) => clearedList.includes(id));
+  const bestStake = bestStakeId ? STAKE_BY_ID[bestStakeId] : null;
   const enabledThemes = useGameStore((s) => s.save.enabledThemes);
   const toggleTheme = useGameStore((s) => s.toggleTheme);
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
@@ -57,8 +70,23 @@ export function TitleScreen() {
         })}
       </div>
 
+      <div className="run-config-bar">
+        <span className="run-config-pill" style={{ borderColor: deckDef.accent }}>
+          <span style={{ color: deckDef.accent, fontWeight: 800 }}>{deckDef.glyph}</span>
+          {deckDef.zh}
+          {bestStake && <span className="stake-dot mini on" style={{ background: bestStake.color, borderColor: bestStake.ringColor }} title={`最高通关：${bestStake.zh}`} />}
+        </span>
+        <span className="run-config-pill" style={{ borderColor: stakeDef.ringColor }}>
+          <span className="stake-dot" style={{ background: stakeDef.color, borderColor: stakeDef.ringColor }} />
+          {stakeDef.zh}
+        </span>
+        <button className="px-btn sm blue" data-testid="open-run-setup" onClick={() => setModal('run_setup')}>
+          切换牌组 / 筹码
+        </button>
+      </div>
+
       <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', justifyContent: 'center' }}>
-        <button className="px-btn green" style={{ fontSize: 20, padding: '12px 32px' }} onClick={startNewRun}>
+        <button className="px-btn green" style={{ fontSize: 20, padding: '12px 32px' }} onClick={() => startNewRun()}>
           {tr(lang, 'startRun')}
         </button>
         <button
@@ -94,9 +122,10 @@ export function TitleScreen() {
       </div>
 
       <div style={{ fontSize: 12, color: '#cbd5df', maxWidth: 620, lineHeight: 1.6 }}>
-        ♠ 名词 -o · ♥ 形容词 -a · ♣ 动词 -i · ♦ 副词 -e · {getAllVocab().length} 词条 · {JOKERS.length} 张词缀小丑 · 45 关联词矩阵 · Ante 1-8 + 无尽
+        ♠ 名词 -o · ♥ 形容词 -a · ♣ 动词 -i · ♦ 副词 -e · 6 套起始牌组 · 5 阶筹码 · {JOKERS.length} 张小丑 · {VOUCHERS.length} 枚优惠券 · 10 位 Boss · {getAllVocab().length} 词条
         {stats.runs > 0 && `（已游玩 ${stats.runs} 局 · 最高单手 ${stats.bestHand} 分）`}
       </div>
+      {modal === 'run_setup' && <RunSetupModal />}
     </main>
   );
 }

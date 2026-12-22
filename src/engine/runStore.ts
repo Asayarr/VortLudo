@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type {
   BlindDef,
+  BossId,
   BoosterPackId,
   CardEdition,
   CardEnhancement,
@@ -15,7 +16,10 @@ import type {
   ScoreStep,
   Settings,
   SkipTagId,
+  StakeId,
+  StarterDeckId,
   Theme,
+  VoucherId,
 } from '@/types/game';
 import { getAllVocab, getWord, registerCustomWords } from '@/data/vocab';
 import { JOKER_BY_ID, JOKERS, MAX_JOKERS } from '@/data/jokers';
@@ -23,6 +27,9 @@ import { CONSUMABLE_BY_ID, CONSUMABLES, MAX_CONSUMABLES, MIN_DECK_SIZE } from '@
 import { defaultHandLevels, PLANET_BY_RANK, PLANETS } from '@/data/planets';
 import { BOOSTER_PACK_BY_ID, generatePackContent, rollShopPacks, type OpenPackState } from '@/data/packs';
 import { SKIP_TAG_BY_ID, SKIP_TAGS } from '@/data/tags';
+import { DECK_BY_ID, DEFAULT_DECK_ID, isValidDeckId } from '@/data/decks';
+import { DEFAULT_STAKE_ID, hasStakeAtLeast, isValidStakeId } from '@/data/stakes';
+import { VOUCHER_BY_ID, computeVoucherMods, rollShopVoucher } from '@/data/vouchers';
 import {
   buildTutorialDeck,
   buildTutorialMagicPack,
@@ -42,8 +49,9 @@ import {
   START_MONEY,
   getBlind,
   interestFor,
+  rollBossOrder,
 } from './blinds';
-import { buildStructuredDeck, drawCards, shuffle } from './deck';
+import { buildStarterDeckFor, drawCards, shuffle } from './deck';
 import { MAX_PLAY, RANK_ORDER } from './evaluateHand';
 import { generateQuestion } from './quiz';
 import { defaultSave, parseSave } from './saveSchema';
@@ -95,6 +103,7 @@ export interface ShopState {
   packs: ShopPackOffer[];
   rerollCost: number;
   halfPrice: boolean;
+  voucher: { id: VoucherId; sold: boolean } | null;
 }
 
 export interface QuizState {
@@ -115,7 +124,7 @@ export interface ScoringPlayback {
   displayMult: number;
   activeUid: string | null;
   activeJokerId: JokerId | null;
-  activeSource: 'played' | 'hand' | 'joker' | null;
+  activeSource: 'played' | 'hand' | 'joker' | 'voucher' | null;
   activeKind: ScoreStep['kind'] | null;
   shatteredUids: string[];
   floatingText: string;
@@ -131,7 +140,11 @@ export interface RoundSummary {
   goldCardCount: number;
   goldCardBonus: number;
   totalEarned: number;
+  interestBlocked?: boolean;
+  goldMultiplier?: number;
 }
+
+export type ModalId = 'none' | 'vortaro' | 'help' | 'settings' | 'deck' | 'run_setup';
 
 interface GameStore {
   hydrated: boolean;
@@ -167,13 +180,22 @@ interface GameStore {
   openPack: OpenPackState | null;
   packSelectedUids: string[];
   tutorialStep: TutorialStepId | null;
-  modal: 'none' | 'vortaro' | 'help' | 'settings' | 'deck';
+  modal: ModalId;
+  deckId: StarterDeckId;
+  stakeId: StakeId;
+  vouchers: VoucherId[];
+  anteVoucher: VoucherId | null;
+  anteVoucherBought: boolean;
+  perfectStreak: number;
+  glassBrokenCount: number;
+  runBossOrder: BossId[];
+  lastClearStamp: { deckId: StarterDeckId; stakeId: StakeId; isNew: boolean } | null;
   toast: string | null;
   alwaysOnTop: boolean;
   sortMode: 'pos' | 'theme';
 
   init: () => Promise<void>;
-  setModal: (m: 'none' | 'vortaro' | 'help' | 'settings' | 'deck') => void;
+  setModal: (m: ModalId) => void;
   showToast: (msg: string) => void;
   setAlwaysOnTop: (on: boolean) => void;
   updateSettings: (patch: Partial<Settings>) => void;
@@ -183,7 +205,10 @@ interface GameStore {
   importCustomWords: (rawJson: string) => ImportResult;
   toggleSort: () => void;
 
-  startNewRun: () => void;
+  selectDeck: (deckId: StarterDeckId) => void;
+  selectStake: (stakeId: StakeId) => void;
+  startNewRun: (overrideDeckId?: StarterDeckId, overrideStakeId?: StakeId) => void;
+  buyVoucher: () => void;
   startTutorial: () => void;
   exitTutorial: () => void;
   startCurrentBlind: () => void;
@@ -223,13 +248,86 @@ export function shopPrice(base: number, halfPrice: boolean): number {
   return halfPrice ? Math.max(1, Math.floor(base / 2)) : base;
 }
 
+/** 当前牌组 + 优惠券下的小丑槽上限 */
+export function getMaxJokers(deckId: StarterDeckId, vouchers: VoucherId[]): number {
+  return Math.max(1, MAX_JOKERS + DECK_BY_ID[deckId].jokerSlotsDelta + computeVoucherMods(vouchers).extraJokerSlots);
+}
+
+/** 当前牌组 + 优惠券下的手牌上限 */
+export function getHandSize(deckId: StarterDeckId, vouchers: VoucherId[]): number {
+  return Math.max(4, HAND_SIZE + DECK_BY_ID[deckId].handSizeDelta + computeVoucherMods(vouchers).handSizeBonus);
+}
+
+/** 每个盲注的基础出牌次数 */
+export function getBaseHands(deckId: StarterDeckId, vouchers: VoucherId[]): number {
+  return Math.max(1, HANDS_PER_BLIND + DECK_BY_ID[deckId].handsDelta + computeVoucherMods(vouchers).handsBonus);
+}
+
+/** 每个盲注的基础弃牌次数（黑注及以上 -1） */
+export function getBaseDiscards(deckId: StarterDeckId, stakeId: StakeId, vouchers: VoucherId[]): number {
+  return Math.max(
+    1,
+    DISCARDS_PER_BLIND +
+      DECK_BY_ID[deckId].discardsDelta -
+      (hasStakeAtLeast(stakeId, 'nigra') ? 1 : 0) +
+      computeVoucherMods(vouchers).discardsBonus,
+  );
+}
+
+/** 利息上限 */
+export function getInterestCap(deckId: StarterDeckId, vouchers: VoucherId[]): number {
+  return 5 + DECK_BY_ID[deckId].interestCapDelta + computeVoucherMods(vouchers).interestCapBonus;
+}
+
+/** 综合筹码难度、牌组、优惠券与半价签后的商店实际售价 */
+export function getEffectiveShopPrice(
+  base: number,
+  halfPrice: boolean,
+  vouchers: VoucherId[],
+  stakeId: StakeId,
+  kind: 'joker' | 'pack' | 'planet' | 'consumable' | 'voucher',
+  deckId: StarterDeckId = DEFAULT_DECK_ID,
+): number {
+  let p = base;
+  if (hasStakeAtLeast(stakeId, 'ora') && (kind === 'joker' || kind === 'pack')) p += 1;
+  if (kind === 'pack' || kind === 'consumable') p = Math.max(1, p - DECK_BY_ID[deckId].packScrollDiscount);
+  const factor = computeVoucherMods(vouchers).shopDiscountFactor;
+  if (factor !== 1) p = Math.max(1, Math.floor(p * factor));
+  p = shopPrice(p, halfPrice);
+  return Math.max(1, p);
+}
+
+interface ShopContext {
+  deckId: StarterDeckId;
+  stakeId: StakeId;
+  vouchers: VoucherId[];
+  anteVoucher: VoucherId | null;
+  anteVoucherBought: boolean;
+}
+
+function shopCtxOf(s: ShopContext): ShopContext {
+  return {
+    deckId: s.deckId,
+    stakeId: s.stakeId,
+    vouchers: s.vouchers,
+    anteVoucher: s.anteVoucher,
+    anteVoucherBought: s.anteVoucherBought,
+  };
+}
+
+function baseRerollCost(ctx: ShopContext): number {
+  return Math.max(
+    1,
+    3 +
+      DECK_BY_ID[ctx.deckId].rerollDelta +
+      (hasStakeAtLeast(ctx.stakeId, 'nigra') ? 1 : 0) -
+      computeVoucherMods(ctx.vouchers).rerollDiscount,
+  );
+}
+
 function rollSkipTags(): [SkipTagId, SkipTagId] {
   const picked = shuffle(SKIP_TAGS, Math.random);
   return [picked[0].id, picked[1].id];
-}
-
-function buildStarterDeck(enabledThemes: Theme[]): CardInstance[] {
-  return buildStructuredDeck(getAllVocab(), enabledThemes, nextUid, Math.random);
 }
 
 function sortHandCards(cards: CardInstance[], mode: 'pos' | 'theme'): CardInstance[] {
@@ -246,17 +344,20 @@ function sortHandCards(cards: CardInstance[], mode: 'pos' | 'theme'): CardInstan
   });
 }
 
-function buildShop(ownedJokers: JokerId[], halfPrice: boolean): ShopState {
+function buildShop(ownedJokers: JokerId[], halfPrice: boolean, ctx: ShopContext): ShopState {
+  const mods = computeVoucherMods(ctx.vouchers);
   const pool = shuffle(
     JOKERS.filter((j) => !ownedJokers.includes(j.id)),
     Math.random,
   );
-  const jokers: ShopJokerOffer[] = pool.slice(0, 3).map((j) => ({ id: j.id, sold: false }));
+  const jokers: ShopJokerOffer[] = pool
+    .slice(0, 3 + mods.extraJokerOffers)
+    .map((j) => ({ id: j.id, sold: false }));
   const consumables: ShopConsumableOffer[] = shuffle(CONSUMABLES, Math.random)
     .slice(0, 2)
     .map((c) => ({ id: c.id, sold: false }));
   const planets: ShopPlanetOffer[] = shuffle(PLANETS, Math.random)
-    .slice(0, 2)
+    .slice(0, 2 + mods.extraPlanetOffers)
     .map((p) => ({ id: p.id, sold: false }));
   const packs: ShopPackOffer[] = rollShopPacks(Math.random).map((id) => ({ id, sold: false }));
 
@@ -265,8 +366,9 @@ function buildShop(ownedJokers: JokerId[], halfPrice: boolean): ShopState {
     consumables,
     planets,
     packs,
-    rerollCost: 3,
+    rerollCost: baseRerollCost(ctx),
     halfPrice,
+    voucher: ctx.anteVoucher ? { id: ctx.anteVoucher, sold: ctx.anteVoucherBought } : null,
   };
 }
 
@@ -281,10 +383,27 @@ function buildTutorialShop(): ShopState {
     ],
     rerollCost: 3,
     halfPrice: false,
+    voucher: null,
   };
 }
 
 let toastTimer: ReturnType<typeof setTimeout> | null = null;
+
+interface PriceState extends ShopContext {
+  shop: ShopState | null;
+  tutorialStep: TutorialStepId | null;
+}
+
+/** 商店实际售价（教程保持标准规则） */
+function priceFor(s: PriceState, base: number, kind: 'joker' | 'pack' | 'planet' | 'consumable' | 'voucher'): number {
+  const half = s.shop?.halfPrice ?? false;
+  if (s.tutorialStep !== null) return shopPrice(base, half);
+  return getEffectiveShopPrice(base, half, s.vouchers, s.stakeId, kind, s.deckId);
+}
+
+function maxJokersFor(s: PriceState): number {
+  return s.tutorialStep !== null ? MAX_JOKERS : getMaxJokers(s.deckId, s.vouchers);
+}
 
 export const useGameStore = create<GameStore>((set, get) => {
   const persist = (save: SaveData) => {
@@ -298,23 +417,30 @@ export const useGameStore = create<GameStore>((set, get) => {
     save: SaveData,
     sortMode: 'pos' | 'theme',
     bossWeakened: boolean,
+    ctx: { deckId: StarterDeckId; stakeId: StakeId; vouchers: VoucherId[]; bossOrder: BossId[] },
   ) => {
-    const rawBlind = getBlind(ante, blindIndex);
+    const rawBlind = getBlind(ante, blindIndex, ctx.stakeId, ctx.bossOrder);
     const blind: BlindDef =
       rawBlind.kind === 'boss' && bossWeakened
         ? { ...rawBlind, target: Math.round(rawBlind.target * 0.75) }
         : rawBlind;
     const now = Date.now();
     const weightOf = (c: CardInstance) => drawWeight(save.srs[c.wordId], now);
-    const drawn = drawCards({ draw: shuffle(deck, Math.random), discard: [] }, HAND_SIZE, weightOf, Math.random);
+    const handSize = getHandSize(ctx.deckId, ctx.vouchers);
+    const drawn = drawCards({ draw: shuffle(deck, Math.random), discard: [] }, handSize, weightOf, Math.random);
     const isAvara = blind.boss === 'avara';
+    const baseHands = getBaseHands(ctx.deckId, ctx.vouchers);
+    const baseDiscards = getBaseDiscards(ctx.deckId, ctx.stakeId, ctx.vouchers);
+    const handsLeft = isAvara ? Math.max(1, baseHands - 1) : baseHands;
+    let discardsLeft = isAvara ? Math.max(0, baseDiscards - 1) : baseDiscards;
+    if (blind.boss === 'rigida') discardsLeft = 0;
     return {
       ante,
       blindIndex,
       blind,
       score: 0,
-      handsLeft: isAvara ? HANDS_PER_BLIND - 1 : HANDS_PER_BLIND,
-      discardsLeft: isAvara ? DISCARDS_PER_BLIND - 1 : DISCARDS_PER_BLIND,
+      handsLeft,
+      discardsLeft,
       handsPlayedThisBlind: 0,
       discardsUsedThisBlind: 0,
       drawPile: drawn.draw,
@@ -364,6 +490,15 @@ export const useGameStore = create<GameStore>((set, get) => {
     packSelectedUids: [],
     tutorialStep: null,
     modal: 'none',
+    deckId: DEFAULT_DECK_ID,
+    stakeId: DEFAULT_STAKE_ID,
+    vouchers: [],
+    anteVoucher: null,
+    anteVoucherBought: false,
+    perfectStreak: 0,
+    glassBrokenCount: 0,
+    runBossOrder: [],
+    lastClearStamp: null,
     toast: null,
     alwaysOnTop: false,
     sortMode: 'pos',
@@ -381,7 +516,9 @@ export const useGameStore = create<GameStore>((set, get) => {
       setAudio(save.settings.volume, save.settings.muted);
       setSpeechAudio(save.settings.volume, save.settings.muted, save.settings.speechSpeed);
       bgm.configure(save.settings.bgmVolume, save.settings.bgmMuted, save.settings.muted);
-      set({ save, hydrated: true });
+      const deckId = isValidDeckId(save.selectedDeck) ? save.selectedDeck : DEFAULT_DECK_ID;
+      const stakeId = isValidStakeId(save.selectedStake) ? save.selectedStake : DEFAULT_STAKE_ID;
+      set({ save, hydrated: true, deckId, stakeId });
     },
 
     setModal(modal) {
@@ -468,17 +605,60 @@ export const useGameStore = create<GameStore>((set, get) => {
       set((s) => ({ sortMode: next, hand: sortHandCards(s.hand, next) }));
     },
 
-    startNewRun() {
+    selectDeck(deckId) {
+      if (!isValidDeckId(deckId)) return;
+      sfx.click();
+      const nextSave: SaveData = { ...get().save, selectedDeck: deckId };
+      set({ deckId, save: nextSave });
+      persist(nextSave);
+    },
+
+    selectStake(stakeId) {
+      if (!isValidStakeId(stakeId)) return;
+      sfx.click();
+      const nextSave: SaveData = { ...get().save, selectedStake: stakeId };
+      set({ stakeId, save: nextSave });
+      persist(nextSave);
+    },
+
+    startNewRun(overrideDeckId, overrideStakeId) {
       sfx.deal();
-      const prevSave = get().save;
-      const deck = buildStarterDeck(prevSave.enabledThemes);
+      if (toastTimer) {
+        clearTimeout(toastTimer);
+        toastTimer = null;
+      }
+      const s = get();
+      const prevSave = s.save;
+      const rawDeckId = overrideDeckId ?? prevSave.selectedDeck ?? DEFAULT_DECK_ID;
+      const rawStakeId = overrideStakeId ?? prevSave.selectedStake ?? DEFAULT_STAKE_ID;
+      const deckId: StarterDeckId = isValidDeckId(rawDeckId) ? rawDeckId : DEFAULT_DECK_ID;
+      const stakeId: StakeId = isValidStakeId(rawStakeId) ? rawStakeId : DEFAULT_STAKE_ID;
+      const deckDef = DECK_BY_ID[deckId];
+      const deck = buildStarterDeckFor(deckId, getAllVocab(), prevSave.enabledThemes, nextUid, Math.random);
+      const startingJokers = [...deckDef.startingJokers];
+      const startingConsumables = [...deckDef.startingConsumables];
+      const seenJokers = [...prevSave.seenJokers];
+      for (const j of startingJokers) if (!seenJokers.includes(j)) seenJokers.push(j);
       const save: SaveData = {
         ...prevSave,
+        selectedDeck: deckId,
+        selectedStake: stakeId,
+        seenJokers,
         stats: { ...prevSave.stats, runs: prevSave.stats.runs + 1 },
       };
       persist(save);
+      const runBossOrder = rollBossOrder(Math.random);
       set({
         save,
+        deckId,
+        stakeId,
+        vouchers: [],
+        anteVoucher: rollShopVoucher([], Math.random),
+        anteVoucherBought: false,
+        perfectStreak: 0,
+        glassBrokenCount: 0,
+        runBossOrder,
+        lastClearStamp: null,
         deck,
         drawPile: deck,
         discardPile: [],
@@ -486,20 +666,20 @@ export const useGameStore = create<GameStore>((set, get) => {
         selected: [],
         ante: 1,
         blindIndex: 0,
-        blind: getBlind(1, 0),
+        blind: getBlind(1, 0, stakeId, runBossOrder),
         skipTags: rollSkipTags(),
         skippedIndices: [],
         shopHalfPrice: false,
         bossWeakened: false,
         handLevels: defaultHandLevels(),
         score: 0,
-        handsLeft: HANDS_PER_BLIND,
-        discardsLeft: DISCARDS_PER_BLIND,
+        handsLeft: getBaseHands(deckId, []),
+        discardsLeft: getBaseDiscards(deckId, stakeId, []),
         handsPlayedThisBlind: 0,
         discardsUsedThisBlind: 0,
-        money: START_MONEY,
-        jokers: [],
-        consumables: [],
+        money: Math.max(0, START_MONEY + deckDef.startMoneyDelta),
+        jokers: startingJokers,
+        consumables: startingConsumables,
         packsBought: 0,
         endless: false,
         quiz: null,
@@ -510,6 +690,7 @@ export const useGameStore = create<GameStore>((set, get) => {
         packSelectedUids: [],
         tutorialStep: null,
         modal: 'none',
+        toast: null,
         phase: 'blind_select',
       });
     },
@@ -518,6 +699,14 @@ export const useGameStore = create<GameStore>((set, get) => {
       sfx.deal();
       const { initialHand, drawPile, deck } = buildTutorialDeck(nextUid);
       set({
+        deckId: 'verda',
+        stakeId: 'blanka',
+        vouchers: [],
+        anteVoucher: null,
+        anteVoucherBought: false,
+        perfectStreak: 0,
+        glassBrokenCount: 0,
+        lastClearStamp: null,
         deck,
         drawPile,
         discardPile: [],
@@ -599,7 +788,14 @@ export const useGameStore = create<GameStore>((set, get) => {
         });
         return;
       }
-      set(setupBlindPlay(s.ante, s.blindIndex, s.deck, s.save, s.sortMode, s.bossWeakened));
+      set(
+        setupBlindPlay(s.ante, s.blindIndex, s.deck, s.save, s.sortMode, s.bossWeakened, {
+          deckId: s.deckId,
+          stakeId: s.stakeId,
+          vouchers: s.vouchers,
+          bossOrder: s.runBossOrder,
+        }),
+      );
     },
 
     skipCurrentBlind() {
@@ -631,7 +827,8 @@ export const useGameStore = create<GameStore>((set, get) => {
           Math.random,
         );
         const preferred = pool.find((j) => j.rarity === 'rare') ?? pool[0];
-        if (preferred && jokers.length < MAX_JOKERS) {
+        const maxJ = s.tutorialStep !== null ? MAX_JOKERS : getMaxJokers(s.deckId, s.vouchers);
+        if (preferred && jokers.length < maxJ) {
           jokers = [...jokers, preferred.id];
           if (!save.seenJokers.includes(preferred.id)) {
             save = { ...save, seenJokers: [...save.seenJokers, preferred.id] };
@@ -668,7 +865,10 @@ export const useGameStore = create<GameStore>((set, get) => {
         shopHalfPrice,
         bossWeakened,
         blindIndex: nextIdx,
-        blind: s.tutorialStep !== null ? getTutorialBlind(nextIdx) : getBlind(s.ante, nextIdx),
+        blind:
+          s.tutorialStep !== null
+            ? getTutorialBlind(nextIdx)
+            : getBlind(s.ante, nextIdx, s.stakeId, s.runBossOrder),
         skippedIndices: [...s.skippedIndices, s.blindIndex],
       });
       s.showToast(msg);
@@ -680,7 +880,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       set({
         endless: true,
         phase: 'shop',
-        shop: buildShop(s.jokers, s.shopHalfPrice),
+        shop: buildShop(s.jokers, s.shopHalfPrice, shopCtxOf(s)),
         openPack: null,
         packSelectedUids: [],
         shopHalfPrice: false,
@@ -690,9 +890,14 @@ export const useGameStore = create<GameStore>((set, get) => {
 
     goTitle() {
       sfx.click();
+      if (toastTimer) {
+        clearTimeout(toastTimer);
+        toastTimer = null;
+      }
       set({
         phase: 'title',
         modal: 'none',
+        toast: null,
         quiz: null,
         playback: null,
         openPack: null,
@@ -702,12 +907,17 @@ export const useGameStore = create<GameStore>((set, get) => {
     },
 
     toggleSelect(uid) {
-      const { phase, selected } = get();
+      const { phase, selected, blind, tutorialStep } = get();
       if (phase !== 'play') return;
       if (selected.includes(uid)) {
         sfx.deselect();
         set({ selected: selected.filter((id) => id !== uid) });
       } else {
+        const isSilento = tutorialStep === null && blind.boss === 'silento';
+        if (isSilento && selected.length >= 3) {
+          get().showToast('Boss「无声考官」：本盲注每次最多打出 3 张词卡！');
+          return;
+        }
         if (selected.length >= MAX_PLAY) {
           get().showToast(`每次最多打出 ${MAX_PLAY} 张词卡`);
           return;
@@ -731,12 +941,14 @@ export const useGameStore = create<GameStore>((set, get) => {
       const kept = s.hand.filter((c) => !selSet.has(c.uid));
       const tossed = s.hand.filter((c) => selSet.has(c.uid));
       const now = Date.now();
+      const handSize = s.tutorialStep !== null ? HAND_SIZE : getHandSize(s.deckId, s.vouchers);
       const drawn = drawCards(
         { draw: s.drawPile, discard: [...s.discardPile, ...tossed] },
-        HAND_SIZE - kept.length,
+        Math.max(0, handSize - kept.length),
         (c) => drawWeight(s.save.srs[c.wordId], now),
         Math.random,
       );
+      const disBonus = s.jokers.includes('dis') && tossed.length >= 2 ? 2 : 0;
       set({
         hand: sortHandCards([...kept, ...drawn.drawn], s.sortMode),
         drawPile: drawn.draw,
@@ -744,7 +956,12 @@ export const useGameStore = create<GameStore>((set, get) => {
         selected: [],
         discardsLeft: s.discardsLeft - 1,
         discardsUsedThisBlind: s.discardsUsedThisBlind + 1,
+        money: s.money + disBonus,
       });
+      if (disBonus > 0) {
+        sfx.coin();
+        s.showToast('碎金拆解 +$2！');
+      }
     },
 
     startPlay() {
@@ -776,10 +993,18 @@ export const useGameStore = create<GameStore>((set, get) => {
         s.showToast('Boss「枷锁」：本盲注每次出牌必须至少选 3 张词卡！');
         return;
       }
+      const bossActive = s.tutorialStep === null;
+      if (bossActive && s.blind.boss === 'silento' && s.selected.length > 3) {
+        s.showToast('Boss「静默」：本盲注每次最多打出 3 张词卡！');
+        return;
+      }
       sfx.click();
       const isMuta = s.blind.boss === 'muta';
       const isRapida = s.blind.boss === 'rapida';
       const isNebulo = s.blind.boss === 'nebulo';
+      const isSilento = bossActive && s.blind.boss === 'silento';
+      const isSpektro = bossActive && s.blind.boss === 'spektro';
+      const tax = bossActive && s.blind.boss === 'imposto' ? Math.min(2, s.money) : 0;
       const pool = getAllVocab();
 
       const questions = played.map((c, idx) => {
@@ -791,6 +1016,8 @@ export const useGameStore = create<GameStore>((set, get) => {
           if (w.parts.length >= 3 && idx === 0) mode = 'affix';
           else if (idx === 1) mode = 'tf';
           else mode = 'eo2zh';
+        } else if (isSpektro) {
+          mode = w.parts.length >= 3 ? 'affix' : 'zh2eo';
         } else if (isMuta) {
           mode = 'zh2eo';
         } else {
@@ -801,10 +1028,14 @@ export const useGameStore = create<GameStore>((set, get) => {
           else mode = 'eo2zh';
         }
         const q = generateQuestion(c.uid, w, pool, mode, Math.random, isRapida ? 6000 : 0);
-        return isNebulo ? { ...q, hideIcon: true } : q;
+        let out: QuizQuestion = isNebulo ? { ...q, hideIcon: true } : q;
+        if (isSilento) out = { ...out, silent: true };
+        return out;
       });
 
+      if (tax > 0) s.showToast(`Boss「贪婪税吏」：出牌征收 $${tax}！`);
       set({
+        money: s.money - tax,
         phase: 'quiz',
         quiz: {
           played,
@@ -891,6 +1122,16 @@ export const useGameStore = create<GameStore>((set, get) => {
         handLevels: s.handLevels,
         heldInHand: heldHand,
         correlativeMastered: countMasteredCorrelatives(s.save.correlativeMastery),
+        money: s.money,
+        perfectStreak: s.perfectStreak,
+        glassBrokenCount: s.glassBrokenCount,
+        discardsLeft: s.discardsLeft,
+        lapsedWordIds: new Set(
+          Object.entries(s.save.srs)
+            .filter(([, r]) => r && r.lapses > 0)
+            .map(([id]) => id),
+        ),
+        vouchers: s.vouchers,
       });
 
       const first = result.steps[0];
@@ -989,6 +1230,9 @@ export const useGameStore = create<GameStore>((set, get) => {
       const nextDeck = brokenSet.size > 0 ? s.deck.filter((c) => !brokenSet.has(c.uid)) : s.deck;
       const discarded = [...s.discardPile, ...survivingPlayed];
       const inTutorial = s.tutorialStep !== null;
+      const handSize = inTutorial ? HAND_SIZE : getHandSize(s.deckId, s.vouchers);
+      const perfectStreak = played.length > 0 && played.every((p) => p.correct) ? s.perfectStreak + 1 : 0;
+      const glassBrokenCount = s.glassBrokenCount + result.brokenUids.length;
 
       if (brokenSet.size > 0) {
         const names = played
@@ -1008,10 +1252,27 @@ export const useGameStore = create<GameStore>((set, get) => {
         sfx.clear();
         const blindReward = s.blind.reward;
         const handsBonus = handsLeft;
-        const interest = interestFor(newMoney);
+        const interestBlocked = !inTutorial && s.blind.boss === 'imposto';
+        const interest = interestBlocked
+          ? 0
+          : inTutorial
+            ? interestFor(newMoney)
+            : interestFor(newMoney, getInterestCap(s.deckId, s.vouchers));
         const goldCardCount = kept.filter((c) => c.enhancement === 'gold').length;
-        const goldCardBonus = goldCardCount * 3;
+        const goldMultiplier = s.jokers.includes('igx') ? 2 : 1;
+        const goldCardBonus = goldCardCount * 3 * goldMultiplier;
         const totalEarned = blindReward + handsBonus + interest + goldCardBonus;
+        const roundSummary: RoundSummary = {
+          blind: s.blind,
+          blindReward,
+          handsBonus,
+          interest,
+          goldCardCount,
+          goldCardBonus,
+          totalEarned,
+          interestBlocked,
+          goldMultiplier,
+        };
 
         // 教程终局通关 -> 毕业证书！
         if (inTutorial && s.blindIndex === 2) {
@@ -1023,36 +1284,51 @@ export const useGameStore = create<GameStore>((set, get) => {
             score: newScore,
             money: newMoney + totalEarned,
             handsLeft,
+            perfectStreak,
+            glassBrokenCount,
             playback: null,
             selected: [],
-            roundSummary: { blind: s.blind, blindReward, handsBonus, interest, goldCardCount, goldCardBonus, totalEarned },
+            roundSummary,
             phase: 'tutorial_complete',
           });
           return;
         }
 
-        const clearSave: SaveData = inTutorial
+        let clearSave: SaveData = inTutorial
           ? save
           : {
               ...save,
               stats: { ...save.stats, bestAnte: Math.max(save.stats.bestAnte, s.ante) },
             };
-        if (!inTutorial) persist(clearSave);
 
         if (!inTutorial && !s.endless && s.ante >= MAX_ANTE && s.blindIndex === 2) {
+          const prevClears = clearSave.deckClears?.[s.deckId] ?? [];
+          const isNew = !prevClears.includes(s.stakeId);
+          clearSave = {
+            ...clearSave,
+            deckClears: {
+              ...(clearSave.deckClears ?? {}),
+              [s.deckId]: isNew ? [...prevClears, s.stakeId] : prevClears,
+            },
+          };
+          persist(clearSave);
           set({
             save: clearSave,
             deck: nextDeck,
             score: newScore,
             money: newMoney + totalEarned,
             handsLeft,
+            perfectStreak,
+            glassBrokenCount,
             playback: null,
             selected: [],
-            roundSummary: { blind: s.blind, blindReward, handsBonus, interest, goldCardCount, goldCardBonus, totalEarned },
+            roundSummary,
+            lastClearStamp: { deckId: s.deckId, stakeId: s.stakeId, isNew },
             phase: 'victory',
           });
           return;
         }
+        if (!inTutorial) persist(clearSave);
 
         set({
           save: clearSave,
@@ -1060,9 +1336,11 @@ export const useGameStore = create<GameStore>((set, get) => {
           score: newScore,
           money: newMoney + totalEarned,
           handsLeft,
+          perfectStreak,
+          glassBrokenCount,
           playback: null,
           selected: [],
-          roundSummary: { blind: s.blind, blindReward, handsBonus, interest, goldCardCount, goldCardBonus, totalEarned },
+          roundSummary,
           phase: 'round_clear',
         });
         return;
@@ -1077,6 +1355,8 @@ export const useGameStore = create<GameStore>((set, get) => {
             deck: nextDeck,
             score: newScore,
             money: newMoney,
+            perfectStreak,
+            glassBrokenCount,
             handsLeft: 3,
             handsPlayedThisBlind: s.handsPlayedThisBlind + 1,
             hand: sortHandCards([...kept, ...drawn.drawn], s.sortMode),
@@ -1097,6 +1377,8 @@ export const useGameStore = create<GameStore>((set, get) => {
           score: newScore,
           money: newMoney,
           handsLeft: 0,
+          perfectStreak,
+          glassBrokenCount,
           playback: null,
           selected: [],
           phase: 'gameover',
@@ -1108,7 +1390,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       const now = Date.now();
       const drawn = drawCards(
         { draw: s.drawPile, discard: discarded },
-        HAND_SIZE - kept.length,
+        Math.max(0, handSize - kept.length),
         (c) => (inTutorial ? 1 : drawWeight(save.srs[c.wordId], now)),
         Math.random,
       );
@@ -1120,6 +1402,8 @@ export const useGameStore = create<GameStore>((set, get) => {
         score: newScore,
         money: newMoney,
         handsLeft,
+        perfectStreak,
+        glassBrokenCount,
         handsPlayedThisBlind: s.handsPlayedThisBlind + 1,
         hand: inTutorial ? [...kept, ...drawn.drawn] : sortHandCards([...kept, ...drawn.drawn], s.sortMode),
         drawPile: drawn.draw,
@@ -1148,7 +1432,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       }
       set({
         phase: 'shop',
-        shop: buildShop(s.jokers, s.shopHalfPrice),
+        shop: buildShop(s.jokers, s.shopHalfPrice, shopCtxOf(s)),
         openPack: null,
         packSelectedUids: [],
         shopHalfPrice: false,
@@ -1162,9 +1446,10 @@ export const useGameStore = create<GameStore>((set, get) => {
       const offer = s.shop.jokers[offerIdx];
       if (!offer || offer.sold) return;
       const def = JOKER_BY_ID[offer.id];
-      const cost = shopPrice(def.price, s.shop.halfPrice);
-      if (s.jokers.length >= MAX_JOKERS) {
-        s.showToast(`小丑槽已满（最多 ${MAX_JOKERS} 张）`);
+      const cost = priceFor(s, def.price, 'joker');
+      const maxJ = maxJokersFor(s);
+      if (s.jokers.length >= maxJ) {
+        s.showToast(`小丑槽已满（最多 ${maxJ} 张）`);
         return;
       }
       if (s.money < cost) {
@@ -1217,7 +1502,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       const offer = s.shop.consumables[offerIdx];
       if (!offer || offer.sold) return;
       const def = CONSUMABLE_BY_ID[offer.id];
-      const cost = shopPrice(def.price, s.shop.halfPrice);
+      const cost = priceFor(s, def.price, 'consumable');
       if (s.consumables.length >= MAX_CONSUMABLES) {
         s.showToast(`卷轴槽已满（最多 ${MAX_CONSUMABLES} 张）`);
         return;
@@ -1243,7 +1528,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       const offer = s.shop.planets[offerIdx];
       if (!offer || offer.sold) return;
       const p = PLANET_BY_RANK[offer.id];
-      const cost = shopPrice(p.price, s.shop.halfPrice);
+      const cost = priceFor(s, p.price, 'planet');
       if (s.money < cost) {
         s.showToast('金币不足');
         return;
@@ -1361,7 +1646,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       const offer = s.shop.packs[offerIdx];
       if (!offer || offer.sold) return;
       const def = BOOSTER_PACK_BY_ID[offer.id];
-      const cost = shopPrice(def.price, s.shop.halfPrice);
+      const cost = priceFor(s, def.price, 'pack');
       if (s.money < cost) {
         s.showToast(`开启${def.zh}需要 $${cost}`);
         return;
@@ -1378,6 +1663,7 @@ export const useGameStore = create<GameStore>((set, get) => {
               ownedJokers: s.jokers,
               nextUid,
               rng: Math.random,
+              vouchers: s.vouchers,
             });
       set({
         money: s.money - cost,
@@ -1409,8 +1695,9 @@ export const useGameStore = create<GameStore>((set, get) => {
     pickPackJoker(jokerId) {
       const s = get();
       if (!s.openPack || s.openPack.packId !== 'jokerpako') return;
-      if (s.jokers.length >= MAX_JOKERS) {
-        s.showToast(`小丑槽已满（最多 ${MAX_JOKERS} 张），可先跳过或在顶部出售空位`);
+      const maxJ = maxJokersFor(s);
+      if (s.jokers.length >= maxJ) {
+        s.showToast(`小丑槽已满（最多 ${maxJ} 张），可先跳过或在顶部出售空位`);
         return;
       }
       sfx.clear();
@@ -1562,6 +1849,38 @@ export const useGameStore = create<GameStore>((set, get) => {
       });
     },
 
+    buyVoucher() {
+      const s = get();
+      if (!s.shop || s.openPack || s.tutorialStep !== null) return;
+      const offer = s.shop.voucher;
+      if (!offer || offer.sold || s.vouchers.includes(offer.id)) return;
+      const def = VOUCHER_BY_ID[offer.id];
+      const cost = getEffectiveShopPrice(def.price, s.shop.halfPrice, s.vouchers, s.stakeId, 'voucher', s.deckId);
+      if (s.money < cost) {
+        s.showToast(`购买优惠券「${def.zh}」需要 $${cost}`);
+        return;
+      }
+      sfx.clear();
+      let save = s.save;
+      if (!save.seenVouchers.includes(offer.id)) {
+        save = { ...save, seenVouchers: [...save.seenVouchers, offer.id] };
+        persist(save);
+      }
+      set({
+        save,
+        money: s.money - cost,
+        vouchers: [...s.vouchers, offer.id],
+        anteVoucherBought: true,
+        shop: {
+          ...s.shop,
+          voucher: { ...offer, sold: true },
+          rerollCost:
+            offer.id === 'senpaga-refreso' ? Math.max(1, s.shop.rerollCost - 2) : s.shop.rerollCost,
+        },
+      });
+      s.showToast(`永久优惠券「${def.zh}」已生效：${def.desc}`);
+    },
+
     rerollShop() {
       const s = get();
       if (!s.shop || s.openPack) return;
@@ -1570,7 +1889,7 @@ export const useGameStore = create<GameStore>((set, get) => {
         return;
       }
       sfx.deal();
-      const fresh = buildShop(s.jokers, s.shop.halfPrice);
+      const fresh = buildShop(s.jokers, s.shop.halfPrice, shopCtxOf(s));
       set({
         money: s.money - s.shop.rerollCost,
         shop: { ...fresh, rerollCost: s.shop.rerollCost + 1 },
@@ -1597,17 +1916,23 @@ export const useGameStore = create<GameStore>((set, get) => {
       let skipTags = s.skipTags;
       let skippedIndices = s.skippedIndices;
       let bossWeakened = s.bossWeakened;
+      let anteVoucher = s.anteVoucher;
+      let anteVoucherBought = s.anteVoucherBought;
       if (blindIndex > 2) {
         ante += 1;
         blindIndex = 0;
         skipTags = rollSkipTags();
         skippedIndices = [];
         bossWeakened = false;
+        anteVoucher = rollShopVoucher(s.vouchers, Math.random);
+        anteVoucherBought = false;
       }
       set({
         ante,
         blindIndex,
-        blind: getBlind(ante, blindIndex),
+        anteVoucher,
+        anteVoucherBought,
+        blind: getBlind(ante, blindIndex, s.stakeId, s.runBossOrder),
         skipTags,
         skippedIndices,
         bossWeakened,

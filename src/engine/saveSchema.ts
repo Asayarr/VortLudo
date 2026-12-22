@@ -1,6 +1,9 @@
-import type { JokerId, Lang, SaveData, Theme, WordEntry } from '@/types/game';
+import type { JokerId, Lang, SaveData, StakeId, StarterDeckId, Theme, VoucherId, WordEntry } from '@/types/game';
 import { JOKER_BY_ID } from '@/data/jokers';
 import { ALL_THEMES } from '@/data/vocab';
+import { DEFAULT_DECK_ID, isValidDeckId } from '@/data/decks';
+import { DEFAULT_STAKE_ID, isValidStakeId } from '@/data/stakes';
+import { isValidVoucherId } from '@/data/vouchers';
 import { isValidCorrelativeId } from './correlatives';
 
 export function defaultSave(): SaveData {
@@ -25,6 +28,10 @@ export function defaultSave(): SaveData {
     enabledThemes: [...ALL_THEMES],
     tutorialCompleted: false,
     correlativeMastery: [],
+    selectedDeck: DEFAULT_DECK_ID,
+    selectedStake: DEFAULT_STAKE_ID,
+    deckClears: {},
+    seenVouchers: [],
   };
 }
 
@@ -81,6 +88,18 @@ export function parseSave(raw: string | null | undefined): SaveData {
     ? [...new Set(data.correlativeMastery.filter((id): id is string => typeof id === 'string' && isValidCorrelativeId(id)))]
     : [];
 
+  const deckClears: SaveData['deckClears'] = {};
+  if (isObj(data.deckClears)) {
+    for (const [deckId, list] of Object.entries(data.deckClears)) {
+      if (!isValidDeckId(deckId) || !Array.isArray(list)) continue;
+      const stakes = [...new Set(list.filter(isValidStakeId))] as StakeId[];
+      if (stakes.length > 0) deckClears[deckId as StarterDeckId] = stakes;
+    }
+  }
+  const seenVouchers = Array.isArray(data.seenVouchers)
+    ? ([...new Set(data.seenVouchers.filter(isValidVoucherId))] as VoucherId[])
+    : [];
+
   return {
     version: 1,
     srs,
@@ -108,5 +127,9 @@ export function parseSave(raw: string | null | undefined): SaveData {
     enabledThemes,
     tutorialCompleted: bool(data.tutorialCompleted, false),
     correlativeMastery,
+    selectedDeck: isValidDeckId(data.selectedDeck) ? data.selectedDeck : def.selectedDeck,
+    selectedStake: isValidStakeId(data.selectedStake) ? data.selectedStake : def.selectedStake,
+    deckClears,
+    seenVouchers,
   };
 }

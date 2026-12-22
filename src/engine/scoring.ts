@@ -1,4 +1,13 @@
-import type { CardInstance, HandRankId, JokerId, ScoreResult, ScoreStep, ScoreTone, WordEntry } from '@/types/game';
+import type {
+  CardInstance,
+  HandRankId,
+  JokerId,
+  ScoreResult,
+  ScoreStep,
+  ScoreTone,
+  VoucherId,
+  WordEntry,
+} from '@/types/game';
 import { evaluateHand, hasAntonymPair } from './evaluateHand';
 import { getLeveledRank } from '@/data/planets';
 
@@ -31,6 +40,18 @@ export interface ScoreParams {
   correlativeMastered?: number;
   /** 可注入确定性随机数（用于测试玻璃碎裂与幸运卡） */
   rng?: () => number;
+  /** 当前持有金钱（金库 ind 小丑） */
+  money?: number;
+  /** 本手之前连续零失误手数（连击 ad 小丑） */
+  perfectStreak?: number;
+  /** 本局累计碎裂玻璃卡数（碎镜 ebl 小丑） */
+  glassBrokenCount?: number;
+  /** 本盲注剩余弃牌次数（零弃 dis 小丑） */
+  discardsLeft?: number;
+  /** SRS 中曾遗忘过（lapses > 0）的词 id（涅槃 mis 小丑） */
+  lapsedWordIds?: ReadonlySet<string>;
+  /** 已购买的永久优惠券 */
+  vouchers?: VoucherId[];
 }
 
 export function cardChips(word: WordEntry): number {
@@ -52,6 +73,12 @@ export function scoreHand({
   heldInHand = [],
   correlativeMastered = 0,
   rng = Math.random,
+  money: currentMoney = 0,
+  perfectStreak = 0,
+  glassBrokenCount = 0,
+  discardsLeft = 1,
+  lapsedWordIds,
+  vouchers = [],
 }: ScoreParams): ScoreResult {
   const steps: ScoreStep[] = [];
   const brokenUids: string[] = [];
@@ -69,6 +96,7 @@ export function scoreHand({
   if (rank) push({ kind: 'base', text: `${rank.zh}${rank.level > 1 ? ` Lv.${rank.level}` : ''}`, tone: 'neutral' });
 
   let firstScoringSeen = false;
+  const lastScoringUid = scoring.length > 0 ? scoring[scoring.length - 1].card.uid : null;
   for (const p of played) {
     const enh = p.card.enhancement ?? 'none';
     if (!p.correct) {
@@ -83,6 +111,8 @@ export function scoreHand({
     let triggers = 1;
     if (!firstScoringSeen && has('re')) triggers += 1;
     if (p.word.theme === 'socia' && has('ks-volontulo')) triggers += 1;
+    if (has('ig') && p.word.parts.length >= 3) triggers += 1;
+    if (has('bo') && p.card.uid === lastScoringUid) triggers += 2;
     firstScoringSeen = true;
 
     for (let t = 0; t < triggers; t++) {
@@ -126,6 +156,21 @@ export function scoreHand({
         } else if (j === 'eg' && (p.card.edition === 'holo' || p.card.edition === 'polychrome')) {
           mult = round2(mult * 1.5);
           push({ kind: 'joker', source: 'joker', jokerId: j, uid: p.card.uid, text: '-eg- ×1.5', tone: 'xmult' });
+        } else if (j === 'ar' && p.word.pos === 'verb') {
+          chips += 20;
+          mult += 2;
+          push({ kind: 'joker', source: 'joker', jokerId: j, uid: p.card.uid, text: '动词 +20/+2', tone: 'mult' });
+        } else if (j === 'em' && p.word.pos === 'adv') {
+          mult += 4;
+          push({ kind: 'joker', source: 'joker', jokerId: j, uid: p.card.uid, text: '副词 +4 倍率', tone: 'mult' });
+        } else if (j === 'ebl' && enh === 'glass') {
+          chips += 30;
+          push({ kind: 'joker', source: 'joker', jokerId: j, uid: p.card.uid, text: '魔镜 +30', tone: 'chips' });
+        } else if (j === 'mis' && lapsedWordIds?.has(p.word.id)) {
+          chips += 40;
+          mult += 6;
+          money += 2;
+          push({ kind: 'joker', source: 'joker', jokerId: j, uid: p.card.uid, text: '涅槃 +40/+6 +$2', tone: 'money' });
         }
       }
     }
@@ -140,14 +185,18 @@ export function scoreHand({
   if (rank && heldInHand.length > 0) {
     for (const hc of heldInHand) {
       if (hc.enhancement === 'steel') {
-        mult = round2(mult * 1.5);
-        push({ kind: 'held', source: 'hand', uid: hc.uid, text: '钢铁 ×1.5', tone: 'xmult' });
+        const steelTriggers = 1 + (has('igx') ? 1 : 0);
+        for (let t = 0; t < steelTriggers; t++) {
+          mult = round2(mult * 1.5);
+          push({ kind: 'held', source: 'hand', uid: hc.uid, text: t > 0 ? '钢铁共鸣 ×1.5' : '钢铁 ×1.5', tone: 'xmult' });
+        }
       }
     }
   }
 
   if (rank) {
     const allCorrect = played.length >= 2 && scoring.length === played.length;
+    const allCardsCorrect = played.length > 0 && scoring.length === played.length;
     for (const j of jokers) {
       let tone: ScoreTone | null = null;
       let text = '';
@@ -214,8 +263,79 @@ export function scoreHand({
           tone = 'mult';
           text = `关联词 +${bonus} 倍率`;
         }
+      } else if (j === 'ad' && allCardsCorrect) {
+        const streak = perfectStreak + 1;
+        chips += streak * 6;
+        mult += streak * 2;
+        tone = 'mult';
+        text = `连击×${streak} +${streak * 6}/+${streak * 2}`;
+      } else if (j === 'ebl' && glassBrokenCount > 0) {
+        const factor = round2(Math.pow(1.35, glassBrokenCount));
+        mult = round2(mult * factor);
+        tone = 'xmult';
+        text = `碎镜 ×${factor}`;
+      } else if (j === 'ind') {
+        const bonus = Math.floor(Math.max(0, currentMoney) / 4);
+        if (bonus > 0) {
+          mult += bonus;
+          tone = 'mult';
+          text = `金库 +${bonus} 倍率`;
+        }
+      } else if (j === 'an') {
+        if (rank.id === 'radika4') {
+          mult = round2(mult * 3);
+          tone = 'xmult';
+          text = '词族 ×3';
+        } else if (rank.id === 'familio' || rank.id === 'vortparo') {
+          mult = round2(mult * 2);
+          tone = 'xmult';
+          text = '词族 ×2';
+        }
+      } else if (j === 'em' && words.some((w) => w.pos === 'adv')) {
+        money += 2;
+        tone = 'money';
+        text = '微风 +$2';
+      } else if (j === 'ec') {
+        const roots = new Set(words.map((w) => w.root));
+        const chipBonus = roots.size * 25;
+        chips += chipBonus;
+        if (words.length > 0 && words.every((w) => w.root.length >= 5)) {
+          mult = round2(mult * 1.5);
+          tone = 'xmult';
+          text = `炼金 +${chipBonus} ×1.5`;
+        } else if (chipBonus > 0) {
+          tone = 'chips';
+          text = `炼金 +${chipBonus}`;
+        }
+      } else if (j === 'dis' && discardsLeft <= 0) {
+        mult += 12;
+        tone = 'mult';
+        text = '零弃 +12 倍率';
+      } else if (j === 'pra') {
+        let totalUp = 0;
+        for (const lv of Object.values(handLevels ?? {})) totalUp += Math.max(0, (lv ?? 1) - 1);
+        if (totalUp > 0) {
+          const cB = totalUp * 12;
+          const mB = round2(totalUp * 1.5);
+          chips += cB;
+          mult = round2(mult + mB);
+          tone = 'mult';
+          text = `星轨 +${cB}/+${mB}`;
+        }
       }
       if (tone) push({ kind: 'joker', source: 'joker', jokerId: j, text, tone });
+    }
+
+    if (vouchers.includes('stela-observatorio')) {
+      const count = Math.min(
+        3,
+        Object.values(handLevels ?? {}).filter((lv) => (lv ?? 1) >= 3).length,
+      );
+      if (count > 0) {
+        const factor = round2(Math.pow(1.15, count));
+        mult = round2(mult * factor);
+        push({ kind: 'voucher', source: 'voucher', voucherId: 'stela-observatorio', text: `天文台 ×${factor}`, tone: 'xmult' });
+      }
     }
   }
 

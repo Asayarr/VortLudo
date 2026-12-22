@@ -122,7 +122,7 @@ export function useGameEffects() {
       }
       if (s.phase !== 'play') return;
 
-      if (e.key >= '1' && e.key <= '7') {
+      if (e.key >= '1' && e.key <= '9') {
         const card = s.hand[Number(e.key) - 1];
         if (card) s.toggleSelect(card.uid);
       } else if (e.key === ' ' || e.key === 'Enter') {
