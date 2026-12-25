@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { ALL_THEMES, THEME_ZH, getAllVocab } from '@/data/vocab';
+import { ALL_THEMES, getAllVocab } from '@/data/vocab';
+import { getWordEn, getWordEoDef, getWordMeaning } from '@/data/vocabI18n';
 import { JOKERS } from '@/data/jokers';
 import { VOUCHERS } from '@/data/vouchers';
 import { SUITS, labelParts, normalizeEsperanto } from '@/engine/morphology';
@@ -7,7 +8,8 @@ import { analyzePhonetics } from '@/engine/phonetics';
 import { masteryOf } from '@/engine/srs';
 import { speakEsperanto } from '@/audio/eoSpeech';
 import { useGameStore } from '@/engine/runStore';
-import type { PartOfSpeech, Theme } from '@/types/game';
+import { themeLabel } from '@/i18n/strings';
+import type { Lang, PartOfSpeech, Theme } from '@/types/game';
 import { PixelIcon } from './PixelIcon';
 import { RootTreeView } from './RootTreeView';
 import { CorrelativeMatrix } from './CorrelativeMatrix';
@@ -17,9 +19,95 @@ const SAMPLE_JSON = `[
   { "eo": "cxokolado", "zh": "巧克力", "exEo": "La ĉokolado estas dolĉa.", "exZh": "巧克力很甜。" }
 ]`;
 
+const VORTARO_COPY: Record<
+  Lang,
+  {
+    title: string;
+    searchPlaceholder: string;
+    allPos: string;
+    onlyWrong: string;
+    allThemes: string;
+    close: string;
+    customTag: string;
+    speakShort: string;
+    mastered: string;
+    learning: string;
+    newWord: string;
+    tabWords: string;
+    tabTree: string;
+    tabCorr: string;
+    tabJokers: string;
+    tabVouchers: string;
+    tabImport: string;
+    subFmt: (m: number, total: number, wrong: number) => string;
+  }
+> = {
+  zh: {
+    title: 'VORTARO · 世界语词典与图鉴',
+    searchPlaceholder: '搜世界语 / 中文 / EN / EO释义 / 词根（支持 cx gx hx jx sx ux）...',
+    allPos: '全词性',
+    onlyWrong: '仅看错题',
+    allThemes: '全部主题',
+    close: '关闭',
+    customTag: '自定义',
+    speakShort: '读',
+    mastered: '已熟记',
+    learning: '学习中',
+    newWord: '新词',
+    tabWords: '词库',
+    tabTree: '词根树',
+    tabCorr: '45关联词',
+    tabJokers: '小丑',
+    tabVouchers: '优惠券',
+    tabImport: '导入词表',
+    subFmt: (m, total, wrong) => `已熟记 ${m}/${total} 词 · 错题池 ${wrong} 词（支持 x-法搜索，如 cx → ĉ）`,
+  },
+  en: {
+    title: 'VORTARO · Esperanto Dictionary & Codex',
+    searchPlaceholder: 'Search EO / EN / ZH / EO-def / root (x-system supported)...',
+    allPos: 'All POS',
+    onlyWrong: 'Missed Only',
+    allThemes: 'All Packs',
+    close: 'Close',
+    customTag: 'Custom',
+    speakShort: 'Say',
+    mastered: 'Mastered',
+    learning: 'Learning',
+    newWord: 'New',
+    tabWords: 'Words',
+    tabTree: 'Root Tree',
+    tabCorr: '45 Correlatives',
+    tabJokers: 'Jokers',
+    tabVouchers: 'Vouchers',
+    tabImport: 'Import',
+    subFmt: (m, total, wrong) => `Mastered ${m}/${total} · Missed ${wrong} (x-system supported: cx → ĉ)`,
+  },
+  eo: {
+    title: 'VORTARO · Esperanta Vortaro kaj Katalogo',
+    searchPlaceholder: 'Serĉi vortojn / difinojn / radikojn (x-sistemo subtenata)...',
+    allPos: 'Ĉiuj',
+    onlyWrong: 'Nur eraraj',
+    allThemes: 'Ĉiuj temoj',
+    close: 'Fermi',
+    customTag: 'Propra',
+    speakShort: 'Aŭdi',
+    mastered: 'Konata',
+    learning: 'Lernata',
+    newWord: 'Nova',
+    tabWords: 'Vortoj',
+    tabTree: 'Radikarbo',
+    tabCorr: '45 Tabelvortoj',
+    tabJokers: 'Ĵokeroj',
+    tabVouchers: 'Kuponoj',
+    tabImport: 'Importi',
+    subFmt: (m, total, wrong) => `Konataj ${m}/${total} · Eraraj ${wrong} (x-sistemo: cx → ĉ)`,
+  },
+};
+
 export function VortaroModal() {
   const modal = useGameStore((s) => s.modal);
   const setModal = useGameStore((s) => s.setModal);
+  const lang = useGameStore((s) => s.save.settings.lang);
   const srs = useGameStore((s) => s.save.srs);
   const seenJokers = useGameStore((s) => s.save.seenJokers);
   const seenVouchers = useGameStore((s) => s.save.seenVouchers);
@@ -39,19 +127,31 @@ export function VortaroModal() {
   const allVocab = useMemo(() => getAllVocab(), [customWords]);
 
   const filtered = useMemo(() => {
-    const q = normalizeEsperanto(query);
+    const raw = query.trim();
+    const rawLower = raw.toLowerCase();
+    const q = normalizeEsperanto(raw);
     return allVocab.filter((w) => {
       if (posFilter !== 'all' && w.pos !== posFilter) return false;
       if (themeFilter !== 'all' && w.theme !== themeFilter) return false;
       const rec = srs[w.id];
       if (onlyWrong && (!rec || rec.lapses === 0)) return false;
-      if (!q) return true;
-      return w.eo.toLowerCase().includes(q) || w.zh.includes(query.trim()) || w.root.includes(q);
+      if (!q && !raw) return true;
+      const en = getWordEn(w).toLowerCase();
+      const eoDef = getWordEoDef(w).toLowerCase();
+      return (
+        w.eo.toLowerCase().includes(q) ||
+        w.zh.includes(raw) ||
+        en.includes(rawLower) ||
+        eoDef.includes(q) ||
+        eoDef.includes(rawLower) ||
+        w.root.toLowerCase().includes(q)
+      );
     });
   }, [allVocab, query, posFilter, themeFilter, onlyWrong, srs]);
 
   if (modal !== 'vortaro') return null;
 
+  const copy = VORTARO_COPY[lang];
   const masteredCount = allVocab.filter((w) => masteryOf(srs[w.id]) === 'konata').length;
   const wrongCount = allVocab.filter((w) => (srs[w.id]?.lapses ?? 0) > 0).length;
 
@@ -71,32 +171,32 @@ export function VortaroModal() {
       <div className="px-panel modal-box modal-box-enter wide" onClick={(e) => e.stopPropagation()}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           <div>
-            <div style={{ fontSize: 22, fontWeight: 700, color: '#38c26d' }}>VORTARO · 世界语词典与图鉴</div>
+            <div style={{ fontSize: 22, fontWeight: 700, color: '#38c26d' }}>{copy.title}</div>
             <div style={{ fontSize: 12, color: '#b4bec7' }}>
-              已熟记 {masteredCount}/{allVocab.length} 词 · 错题池 {wrongCount} 词（支持 x-法搜索，如 cx → ĉ）
+              {copy.subFmt(masteredCount, allVocab.length, wrongCount)}
             </div>
           </div>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             <button className={`px-btn sm ${tab === 'words' ? 'blue' : ''}`} onClick={() => setTab('words')}>
-              词库 ({allVocab.length})
+              {copy.tabWords} (<span className="num">{allVocab.length}</span>)
             </button>
             <button className={`px-btn sm ${tab === 'tree' ? 'green' : ''}`} onClick={() => setTab('tree')}>
-              词根树
+              {copy.tabTree}
             </button>
             <button className={`px-btn sm ${tab === 'correlatives' ? 'gold' : ''}`} onClick={() => setTab('correlatives')}>
-              45关联词 ({correlativeMastery.length}/45)
+              {copy.tabCorr} (<span className="num">{correlativeMastery.length}/45</span>)
             </button>
             <button className={`px-btn sm ${tab === 'jokers' ? 'gold' : ''}`} onClick={() => setTab('jokers')}>
-              小丑 ({seenJokers.length}/{JOKERS.length})
+              {copy.tabJokers} (<span className="num">{seenJokers.length}/{JOKERS.length}</span>)
             </button>
             <button className={`px-btn sm ${tab === 'vouchers' ? 'gold' : ''}`} onClick={() => setTab('vouchers')}>
-              优惠券 ({seenVouchers.length}/{VOUCHERS.length})
+              {copy.tabVouchers} (<span className="num">{seenVouchers.length}/{VOUCHERS.length}</span>)
             </button>
             <button className={`px-btn sm ${tab === 'import' ? 'green' : ''}`} onClick={() => setTab('import')}>
-              导入词表
+              {copy.tabImport}
             </button>
             <button className="px-btn sm red" onClick={() => setModal('none')}>
-              关闭
+              {copy.close}
             </button>
           </div>
         </div>
@@ -107,7 +207,7 @@ export function VortaroModal() {
               <input
                 className="px-input"
                 style={{ flex: 1, minWidth: 190 }}
-                placeholder="搜世界语 / 中文 / 词根（支持 cx gx hx jx sx ux）..."
+                placeholder={copy.searchPlaceholder}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
               />
@@ -117,17 +217,17 @@ export function VortaroModal() {
                   className={`px-btn sm ${posFilter === p ? 'green' : ''}`}
                   onClick={() => setPosFilter(p)}
                 >
-                  {p === 'all' ? '全词性' : `${SUITS[p].symbol}${SUITS[p].ending}`}
+                  {p === 'all' ? copy.allPos : `${SUITS[p].symbol}${SUITS[p].ending}`}
                 </button>
               ))}
               <button className={`px-btn sm ${onlyWrong ? 'red' : ''}`} onClick={() => setOnlyWrong(!onlyWrong)}>
-                仅看错题
+                {copy.onlyWrong}
               </button>
             </div>
 
             <div style={{ display: 'flex', gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
               <button className={`px-btn sm ${themeFilter === 'all' ? 'blue' : ''}`} onClick={() => setThemeFilter('all')}>
-                全部主题
+                {copy.allThemes}
               </button>
               {ALL_THEMES.map((t) => (
                 <button
@@ -135,7 +235,7 @@ export function VortaroModal() {
                   className={`px-btn sm ${themeFilter === t ? 'blue' : ''}`}
                   onClick={() => setThemeFilter(t)}
                 >
-                  {THEME_ZH[t]}
+                  {themeLabel(lang, t)}
                 </button>
               ))}
             </div>
@@ -146,7 +246,17 @@ export function VortaroModal() {
                 const rec = srs[w.id];
                 const m = masteryOf(rec);
                 const phon = analyzePhonetics(w.eo);
-                const badge = m === 'konata' ? '已熟记' : rec && rec.lapses > 0 ? `错 ${rec.lapses} 次` : m === 'lernata' ? '学习中' : '新词';
+                const primaryMeaning = getWordMeaning(w, lang);
+                const enMeaning = getWordEn(w);
+                const eoDefText = getWordEoDef(w);
+                const badge =
+                  m === 'konata'
+                    ? copy.mastered
+                    : rec && rec.lapses > 0
+                      ? `×${rec.lapses}`
+                      : m === 'lernata'
+                        ? copy.learning
+                        : copy.newWord;
                 return (
                   <div key={w.id} className="vortaro-item">
                     <div className="vortaro-icon-box" style={{ borderColor: suit.color }}>
@@ -179,20 +289,31 @@ export function VortaroModal() {
                             onClick={() => void speakEsperanto(w.eo)}
                             title={`离线朗读 ${w.eo} (${phon.ipa})`}
                           >
-                            读
+                            {copy.speakShort}
                           </button>
                           <span style={{ fontSize: 11, color: rec && rec.lapses > 0 ? '#ff7a78' : '#7dd89b' }}>
                             {badge}
                           </span>
                         </div>
                       </div>
-                      <div style={{ fontSize: 13, color: '#f5b935' }}>
-                        {w.zh}{' '}
+                      <div style={{ fontSize: 13, color: '#f5b935', lineHeight: 1.35 }}>
+                        {primaryMeaning}{' '}
+                        {lang === 'zh' && enMeaning !== w.zh && (
+                          <span style={{ fontSize: 11, color: '#9eb0c0' }}>({enMeaning})</span>
+                        )}{' '}
                         <span style={{ fontSize: 10, color: '#8ecbe8' }}>{phon.display}</span>{' '}
-                        <span style={{ fontSize: 10, color: '#8c9ba8' }}>· {w.custom ? '自定义' : THEME_ZH[w.theme]}</span>
+                        <span style={{ fontSize: 10, color: '#8c9ba8' }}>
+                          · {w.custom ? copy.customTag : themeLabel(lang, w.theme)}
+                        </span>
                       </div>
+                      {lang === 'en' && eoDefText !== w.zh && (
+                        <div style={{ fontSize: 11, color: '#7dd89b', lineHeight: 1.3 }}>
+                          EO: {eoDefText}
+                        </div>
+                      )}
                       <div style={{ fontSize: 11, color: '#b4bec7', lineHeight: 1.35 }}>
-                        {w.exEo} — {w.exZh}
+                        {w.exEo}
+                        {lang === 'zh' && w.exZh ? ` — ${w.exZh}` : ''}
                       </div>
                     </div>
                   </div>

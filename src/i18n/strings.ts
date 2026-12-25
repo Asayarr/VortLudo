@@ -1,8 +1,8 @@
-import type { Lang } from '@/types/game';
+import type { Lang, PartOfSpeech, Theme } from '@/types/game';
 
 export const STRINGS = {
   zh: {
-    brandSub: 'ESPERANTA KARTO-LUDO · 世界语小丑牌',
+    brandSub: 'ESPERANTA KARTO-LUDO · 世界语小丑牌 v1.5',
     startRun: '开始新牌局 (EKI!)',
     startTutorial: '新手教程 (Lernilo)',
     vortaro: '词典图鉴',
@@ -51,11 +51,110 @@ export const STRINGS = {
     voucherTitle: '永久优惠券 Kupono（每底注限购 1 枚）',
     startWithConfig: '用此配置开局 (EKI!)',
     vouchersOwned: '已购优惠券',
+    // v1.5 新增 key
+    trophies: '★ 成就',
+    skins: '✦ 装扮',
+    challenges: '⚑ 挑战',
+    standardMode: '标准牌局',
+    challengeMode: '硬核挑战',
+    shareCard: '生成战绩卡片',
+    downloadPng: '下载 PNG',
+    copyImage: '复制图片',
+    achievementsTitle: 'TROFEOJ · 成就殿堂',
+    skinsTitle: 'VESTARO · 柴门霍夫换装',
+    equipped: '已装备',
+    equip: '装备',
+    locked: '未解锁',
+    startChallenge: '开启挑战 (EKI!)',
+    challengeCleared: '已通关',
+    langBadge: '中文',
+    noShopJokersHint: '本挑战规则禁止商店出现小丑牌',
+    blindTimeLimit: '限时作答',
+    victoryTitle: 'VENKO! 通关胜利',
+    gameoverTitle: 'FINO · 牌局结束',
+    newAchievement: '★ 解锁新成就',
+    runSummary: '本局战绩总结',
+    switchDeckStake: '切换牌组 / 筹码',
+  },
+  en: {
+    brandSub: 'ESPERANTA KARTO-LUDO · Esperanto Poker Roguelike v1.5',
+    startRun: 'Start New Run (EKI!)',
+    startTutorial: 'Tutorial (Lernilo)',
+    vortaro: 'Dictionary',
+    handDemo: 'Hand Ranks',
+    enabledThemes: 'Enabled Theme Packs:',
+    targetScore: 'Target Score',
+    currentScore: 'Current Score',
+    hands: 'Hands',
+    discards: 'Discards',
+    money: 'Gold',
+    deck: 'Deck',
+    playHand: 'Play Hand (Space)',
+    discard: 'Discard (D)',
+    clearSel: 'Clear',
+    sortPos: 'Sort: POS',
+    sortTheme: 'Sort: Theme',
+    dictBtn: 'Dict V',
+    rankBtn: 'Hands H',
+    settingsBtn: 'Settings',
+    homeBtn: 'Home',
+    shopTitle: 'BUTIKO · Affix Shop',
+    shopSub: 'Buy affix jokers, planet upgrades, word scrolls, or booster packs',
+    reroll: 'Reroll Shop',
+    nextBlind: 'To Blind Path ▶',
+    blindSelectTitle: 'BLINDO-VOJO · Choose Blind',
+    blindSelectSub: 'Fight blinds for gold and shop visits, or skip Small/Big blinds for instant tags!',
+    fightBlind: 'Fight Blind',
+    skipBlind: 'Skip for Tag',
+    bossCannotSkip: 'Boss cannot be skipped',
+    doneTag: 'Cleared',
+    skippedTag: 'Skipped',
+    upcomingTag: 'Upcoming',
+    speak: 'Speak',
+    musicOn: 'BGM:On',
+    musicOff: 'BGM:Off',
+    pinOn: 'Pinned',
+    pinOff: 'Pin',
+    fullscreen: 'Full',
+    hide: 'Hide',
+    desktopDl: 'Desktop',
+    topbarHint: 'VortLudo · Ctrl+Alt+H Boss Key · F8 Pin · F11 Fullscreen',
+    topbarHintWeb: 'VortLudo Web · Local Browser Autosave · F11 Fullscreen',
+    deckStakeSetup: 'Deck & Stake Setup',
+    chooseDeck: 'Choose Starter Deck',
+    chooseStake: 'Choose Stake Difficulty',
+    voucherTitle: 'Permanent Vouchers Kupono (1 per Ante)',
+    startWithConfig: 'Start With Setup (EKI!)',
+    vouchersOwned: 'Owned Vouchers',
+    // v1.5 new keys
+    trophies: '★ Trophies',
+    skins: '✦ Skins',
+    challenges: '⚑ Challenges',
+    standardMode: 'Standard Run',
+    challengeMode: 'Challenges',
+    shareCard: 'Share Run Card',
+    downloadPng: 'Download PNG',
+    copyImage: 'Copy Image',
+    achievementsTitle: 'TROFEOJ · Achievements',
+    skinsTitle: 'VESTARO · Zamenhof Wardrobe',
+    equipped: 'Equipped',
+    equip: 'Equip',
+    locked: 'Locked',
+    startChallenge: 'Start Challenge (EKI!)',
+    challengeCleared: 'Cleared',
+    langBadge: 'EN',
+    noShopJokersHint: 'Shop jokers are disabled in this challenge',
+    blindTimeLimit: 'Timed Quiz',
+    victoryTitle: 'VENKO! Victory',
+    gameoverTitle: 'FINO · Game Over',
+    newAchievement: '★ Achievement Unlocked',
+    runSummary: 'Run Summary',
+    switchDeckStake: 'Switch Deck / Stake',
   },
   eo: {
-    brandSub: 'ESPERANTA KARTO-LUDO · v1.4',
+    brandSub: 'ESPERANTA KARTO-LUDO · v1.5',
     startRun: 'NOVA LUDO (EKI!)',
-    startTutorial: 'Lernilo (教程)',
+    startTutorial: 'Lernilo (Gvidilo)',
     vortaro: 'Vortaro',
     handDemo: 'Kombinoj',
     enabledThemes: 'Aktivaj kartpakoj:',
@@ -102,6 +201,30 @@ export const STRINGS = {
     voucherTitle: 'Porĉiamaj Kuponoj (1 por ĉiu Ante)',
     startWithConfig: 'Komenci per ĉi tiu agordo (EKI!)',
     vouchersOwned: 'Posedataj kuponoj',
+    // v1.5 novaj ŝlosiloj
+    trophies: '★ Trofeoj',
+    skins: '✦ Vestoj',
+    challenges: '⚑ Defioj',
+    standardMode: 'Norma Ludo',
+    challengeMode: 'Defia Reĝimo',
+    shareCard: 'Rezulta Karto',
+    downloadPng: 'Elŝuti PNG',
+    copyImage: 'Kopii Bildon',
+    achievementsTitle: 'TROFEOJ · Atingoj',
+    skinsTitle: 'VESTARO · Zamenhof-Vestoj',
+    equipped: 'Portata',
+    equip: 'Porti',
+    locked: 'Ŝlosita',
+    startChallenge: 'Komenci Defion (EKI!)',
+    challengeCleared: 'Venkita',
+    langBadge: 'EO',
+    noShopJokersHint: 'Ĵokeroj ne aperas en butiko dum ĉi tiu defio',
+    blindTimeLimit: 'Tempolimo',
+    victoryTitle: 'VENKO! Plena Venko',
+    gameoverTitle: 'FINO · Ludo Finita',
+    newAchievement: '★ Nova Trofeo',
+    runSummary: 'Resumo de la Ludo',
+    switchDeckStake: 'Ŝanĝi Kartaron / Veton',
   },
 } as const;
 
@@ -109,4 +232,66 @@ export type StringKey = keyof typeof STRINGS.zh;
 
 export function tr(lang: Lang, key: StringKey): string {
   return STRINGS[lang][key];
+}
+
+export function nextLang(lang: Lang): Lang {
+  if (lang === 'zh') return 'en';
+  if (lang === 'en') return 'eo';
+  return 'zh';
+}
+
+const THEME_LABELS: Record<Lang, Record<Theme, string>> = {
+  zh: {
+    kerno: '核心',
+    socia: '社交旅行',
+    naturo: '自然',
+    vivo: '生活',
+    penso: '思维情感',
+    afikso: '词缀派生',
+  },
+  en: {
+    kerno: 'Core',
+    socia: 'Social & Travel',
+    naturo: 'Nature',
+    vivo: 'Daily Life',
+    penso: 'Mind & Feeling',
+    afikso: 'Affixes',
+  },
+  eo: {
+    kerno: 'Kerno',
+    socia: 'Socia & Vojaĝo',
+    naturo: 'Naturo',
+    vivo: 'Vivo',
+    penso: 'Penso & Sento',
+    afikso: 'Afiksoj',
+  },
+};
+
+export function themeLabel(lang: Lang, theme: Theme): string {
+  return THEME_LABELS[lang][theme];
+}
+
+const POS_LABELS: Record<Lang, Record<PartOfSpeech, string>> = {
+  zh: {
+    noun: '♠ 名词 -o',
+    adj: '♥ 形容词 -a',
+    verb: '♣ 动词 -i',
+    adv: '♦ 副词 -e',
+  },
+  en: {
+    noun: '♠ Noun -o',
+    adj: '♥ Adj -a',
+    verb: '♣ Verb -i',
+    adv: '♦ Adv -e',
+  },
+  eo: {
+    noun: '♠ Substantivo -o',
+    adj: '♥ Adjektivo -a',
+    verb: '♣ Verbo -i',
+    adv: '♦ Adverbo -e',
+  },
+};
+
+export function posLabel(lang: Lang, pos: PartOfSpeech): string {
+  return POS_LABELS[lang][pos];
 }

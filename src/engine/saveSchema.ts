@@ -1,9 +1,24 @@
-import type { JokerId, Lang, SaveData, StakeId, StarterDeckId, Theme, VoucherId, WordEntry } from '@/types/game';
+import type {
+  AchievementId,
+  ChallengeId,
+  JokerId,
+  Lang,
+  SaveData,
+  StakeId,
+  StarterDeckId,
+  Theme,
+  VoucherId,
+  WordEntry,
+  ZamenhofSkinId,
+} from '@/types/game';
 import { JOKER_BY_ID } from '@/data/jokers';
 import { ALL_THEMES } from '@/data/vocab';
 import { DEFAULT_DECK_ID, isValidDeckId } from '@/data/decks';
 import { DEFAULT_STAKE_ID, isValidStakeId } from '@/data/stakes';
 import { isValidVoucherId } from '@/data/vouchers';
+import { isValidAchievementId } from '@/data/achievements';
+import { DEFAULT_ZAMENHOF_SKIN, isValidZamenhofSkinId } from '@/data/zamenhofSkins';
+import { isValidChallengeId } from '@/data/challenges';
 import { isValidCorrelativeId } from './correlatives';
 
 export function defaultSave(): SaveData {
@@ -32,6 +47,9 @@ export function defaultSave(): SaveData {
     selectedStake: DEFAULT_STAKE_ID,
     deckClears: {},
     seenVouchers: [],
+    achievements: [],
+    zamenhofSkin: DEFAULT_ZAMENHOF_SKIN,
+    challengeClears: [],
   };
 }
 
@@ -100,6 +118,20 @@ export function parseSave(raw: string | null | undefined): SaveData {
     ? ([...new Set(data.seenVouchers.filter(isValidVoucherId))] as VoucherId[])
     : [];
 
+  const achievements = Array.isArray(data.achievements)
+    ? ([...new Set(data.achievements.filter(isValidAchievementId))] as AchievementId[])
+    : [];
+
+  const zamenhofSkin: ZamenhofSkinId = isValidZamenhofSkinId(data.zamenhofSkin)
+    ? data.zamenhofSkin
+    : def.zamenhofSkin;
+
+  const challengeClears = Array.isArray(data.challengeClears)
+    ? ([...new Set(data.challengeClears.filter(isValidChallengeId))] as ChallengeId[])
+    : [];
+
+  const lang: Lang = s.lang === 'en' || s.lang === 'eo' ? s.lang : 'zh';
+
   return {
     version: 1,
     srs,
@@ -110,7 +142,7 @@ export function parseSave(raw: string | null | undefined): SaveData {
       muted: bool(s.muted, def.settings.muted),
       bgmVolume: Math.min(1, Math.max(0, num(s.bgmVolume, def.settings.bgmVolume))),
       bgmMuted: bool(s.bgmMuted, def.settings.bgmMuted),
-      lang: (s.lang === 'eo' ? 'eo' : 'zh') as Lang,
+      lang,
       autoSpeak: bool(s.autoSpeak, def.settings.autoSpeak),
       speechSpeed: Math.min(160, Math.max(70, Math.round(num(s.speechSpeed, def.settings.speechSpeed)))),
       scoreSpeed: s.scoreSpeed === 2 ? 2 : 1,
@@ -131,5 +163,8 @@ export function parseSave(raw: string | null | undefined): SaveData {
     selectedStake: isValidStakeId(data.selectedStake) ? data.selectedStake : def.selectedStake,
     deckClears,
     seenVouchers,
+    achievements,
+    zamenhofSkin,
+    challengeClears,
   };
 }

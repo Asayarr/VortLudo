@@ -27,13 +27,15 @@ export function JokerBar() {
   const jokers = useGameStore((s) => s.jokers);
   const deckId = useGameStore((s) => s.deckId);
   const vouchers = useGameStore((s) => s.vouchers);
-  const maxJokers = getMaxJokers(deckId, vouchers);
+  const challengeId = useGameStore((s) => s.challengeId);
+  const maxJokers = getMaxJokers(deckId, vouchers, challengeId);
   const consumables = useGameStore((s) => s.consumables);
   const playback = useGameStore((s) => s.playback);
   const activeJokerId = playback?.activeJokerId ?? null;
   const phase = useGameStore((s) => s.phase);
   const selectedCount = useGameStore((s) => s.selected.length);
   const lowPower = useGameStore((s) => s.save.settings.lowPower);
+  const lang = useGameStore((s) => s.save.settings.lang);
   const moveJoker = useGameStore((s) => s.moveJoker);
   const sellJoker = useGameStore((s) => s.sellJoker);
   const useConsumable = useGameStore((s) => s.useConsumable);
@@ -167,11 +169,17 @@ export function JokerBar() {
 
   const emptyJokers = Math.max(0, maxJokers - jokers.length);
   const emptyCons = Math.max(0, MAX_CONSUMABLES - consumables.length);
+  const jb =
+    lang === 'en'
+      ? { jokers: 'Jokers', scrolls: 'Scrolls', empty: 'Empty', scrollSlot: 'Scroll', use: 'Use', sell: 'Sell ', vch: 'V' }
+      : lang === 'eo'
+        ? { jokers: 'Ĵokeroj', scrolls: 'Rulaĵoj', empty: 'Malplena', scrollSlot: 'Rulaĵo', use: 'Uzi', sell: 'V ', vch: 'K' }
+        : { jokers: '小丑', scrolls: '卷轴', empty: '空槽', scrollSlot: '卷轴槽', use: '使用', sell: '卖', vch: '券' };
 
   return (
     <section className="px-panel joker-bar" data-joker-slots={maxJokers}>
       <span className="joker-slot-label">
-        小丑 {jokers.length}/{maxJokers}
+        {jb.jokers} {jokers.length}/{maxJokers}
       </span>
       <div className="joker-list" ref={listRef}>
         {jokers.map((id, idx) => {
@@ -209,7 +217,7 @@ export function JokerBar() {
                 </div>
               )}
               <div className="joker-glyph">{def.glyph}</div>
-              <div className="joker-zh">{def.zh}</div>
+              <div className="joker-zh">{lang === 'zh' ? def.zh : def.name}</div>
               <div style={{ fontSize: 9, color: '#b4bec7', lineHeight: 1.2 }}>
                 {def.desc.slice(0, 18)}
                 {def.desc.length > 18 ? '…' : ''}
@@ -227,9 +235,9 @@ export function JokerBar() {
                   <button
                     className="joker-mini-btn sell"
                     onClick={() => handleSellJoker(id, idx)}
-                    title={`出售得 $${refund}`}
+                    title={`$${refund}`}
                   >
-                    卖${refund}
+                    {jb.sell}${refund}
                   </button>
                   <button
                     className="joker-mini-btn"
@@ -246,13 +254,13 @@ export function JokerBar() {
         })}
         {Array.from({ length: emptyJokers }).map((_, i) => (
           <div key={`empty-${i}`} className="joker-empty">
-            空槽
+            {jb.empty}
           </div>
         ))}
       </div>
 
       <span className="joker-slot-label" style={{ color: '#c49cff' }}>
-        卷轴 {consumables.length}/{MAX_CONSUMABLES}
+        {jb.scrolls} {consumables.length}/{MAX_CONSUMABLES}
       </span>
       <div className="consumable-bar">
         {consumables.map((id, idx) => {
@@ -267,7 +275,7 @@ export function JokerBar() {
               title={`${def.name} (${def.zh})\n${def.desc}`}
             >
               <div style={{ fontSize: 20, fontWeight: 700, color: '#d9b5ff' }}>{def.glyph}</div>
-              <div style={{ fontSize: 12, fontWeight: 700 }}>{def.zh}</div>
+              <div style={{ fontSize: 12, fontWeight: 700 }}>{lang === 'zh' ? def.zh : def.name}</div>
               <button
                 className="joker-mini-btn"
                 style={{ width: '100%', background: '#4e2a78', borderColor: '#b782ff' }}
@@ -284,21 +292,21 @@ export function JokerBar() {
                   useConsumable(idx);
                 }}
               >
-                使用
+                {jb.use}
               </button>
             </div>
           );
         })}
         {Array.from({ length: emptyCons }).map((_, i) => (
           <div key={`c-empty-${i}`} className="consumable-empty">
-            卷轴槽
+            {jb.scrollSlot}
           </div>
         ))}
       </div>
 
       {vouchers.length > 0 && (
-        <div className="voucher-strip" title="已购永久优惠券">
-          <span className="voucher-strip-label">券</span>
+        <div className="voucher-strip" title="Vouchers">
+          <span className="voucher-strip-label">{jb.vch}</span>
           {vouchers.map((vid) => {
             const def = VOUCHER_BY_ID[vid];
             if (!def) return null;

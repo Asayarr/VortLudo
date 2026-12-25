@@ -10,10 +10,10 @@
 [![Release](https://img.shields.io/github/v/release/Asayarr/VortLudo?style=flat-square&color=38c26d)](https://github.com/Asayarr/VortLudo/releases/latest)
 [![Platform](https://img.shields.io/badge/platform-Web%20%7C%20Windows%20x64-2e8df0?style=flat-square)](#在线网页版与桌面端下载)
 [![Stack](https://img.shields.io/badge/Tauri%20v2-React%2019%20%2B%20TypeScript-f5b935?style=flat-square)](#技术栈与目录结构)
-[![Vocab](https://img.shields.io/badge/Vocab-799%20Words%20%2B%2045%20Tabelvortoj-c482ff?style=flat-square)](#核心特色)
-[![Tests](https://img.shields.io/badge/Vitest-917%20Passing-38c26d?style=flat-square)](#本地开发与构建)
+[![Vocab](https://img.shields.io/badge/Vocab-800%20Words%20%28ZH%2FEN%2FEO%29%20%2B%2045%20Tabelvortoj-c482ff?style=flat-square)](#核心特色)
+[![Tests](https://img.shields.io/badge/Vitest-926%20Passing-38c26d?style=flat-square)](#本地开发与构建)
 
-[立即在线试玩（Web）](https://asayarr.github.io/VortLudo/) · [Esperanta Fasado (`?lang=eo`)](https://asayarr.github.io/VortLudo/?lang=eo) · [下载桌面版](https://github.com/Asayarr/VortLudo/releases/latest) · [核心玩法](#牌型阶梯与基础分) · [自定义词表](#自定义导入词表)
+[立即在线试玩（Web）](https://asayarr.github.io/VortLudo/) · [English (`?lang=en`)](https://asayarr.github.io/VortLudo/?lang=en) · [Esperanto (`?lang=eo`)](https://asayarr.github.io/VortLudo/?lang=eo) · [下载桌面版](https://github.com/Asayarr/VortLudo/releases/latest) · [核心玩法](#牌型阶梯与基础分) · [自定义词表](#自定义导入词表)
 
 </div>
 
@@ -31,23 +31,24 @@
 
 ## 在线网页版与桌面端下载
 
-### 在线网页版（免下载 · Windows / macOS / Linux 浏览器直玩）
+### 在线网页版（免下载 · 桌面 / 手机 / 平板浏览器直玩）
 
-- **中文界面直达**：[https://asayarr.github.io/VortLudo/](https://asayarr.github.io/VortLudo/)
-- **Esperanto 界面直达**：[https://asayarr.github.io/VortLudo/?lang=eo](https://asayarr.github.io/VortLudo/?lang=eo)
+- **简体中文界面**：[https://asayarr.github.io/VortLudo/](https://asayarr.github.io/VortLudo/)
+- **English Interface & Definitions**：[https://asayarr.github.io/VortLudo/?lang=en](https://asayarr.github.io/VortLudo/?lang=en)
+- **Pura Esperanto (PIV-stila)**：[https://asayarr.github.io/VortLudo/?lang=eo](https://asayarr.github.io/VortLudo/?lang=eo)
 
-> 网页版完整包含 799 词库、词根派生树、45 关联词矩阵、WebGL 旋涡桌布、Web Audio 自适应配乐音效与 `mespeak` 离线世界语朗读，进度自动保存在本地浏览器 `localStorage`（仅老板键 `F9` / `Ctrl+Alt+H` 与窗口置顶 `F8` 为 Windows 桌面端专属）。
+> 网页版完整包含 800 词中/英/纯世界语三语释义库、词根派生树、45 关联词矩阵、24 成就与 8 款柴门霍夫皮肤、10 大硬核挑战、像素战报卡 PNG 导出、手机/平板触屏适配、WebGL 旋涡桌布、Web Audio 自适应配乐音效与 `mespeak` 离线世界语朗读，进度自动保存在本地浏览器 `localStorage`（仅老板键 `F9` / `Ctrl+Alt+H` 与窗口置顶 `F8` 为 Windows 桌面端专属）。
 >
-> *Noto por internaciaj samideanoj*: La fasado subtenas Esperanton (`?lang=eo`), sed la vortdifinoj nuntempe estas ĉefe en la ĉina (ĉar la ludo estis kreita por ĉinlingvaj lernantoj).
+> *Por internaciaj samideanoj*: Ekde v1.5.0, VortLudo plene subtenas **la anglan (`?lang=en`)** kaj **puran Esperanton kun PIV-stilaj difinoj (`?lang=eo`)** por ĉiuj 800 vortoj, kune kun poŝtelefona / tabulkomputila tuŝ-interfaco!
 
-### Windows x64 桌面端（单文件约 4.1 MB · 100% 离线）
+### Windows x64 桌面端（单文件约 4.2 MB · 100% 离线）
 
 前往 [GitHub Releases](https://github.com/Asayarr/VortLudo/releases/latest) 下载：
 
 | 发行文件 | 说明 |
 | :--- | :--- |
-| `VortLudo-v1.4.0-Windows-x64.exe` | 单文件绿色免安装版，下载双击即玩（约 4.1 MB） |
-| `VortLudo-v1.4.0-Windows-x64.zip` | 便携压缩包（内含 `VortLudo.exe` 与 `README.md`） |
+| `VortLudo-v1.5.0-Windows-x64.exe` | 单文件绿色免安装版，下载双击即玩（约 4.2 MB） |
+| `VortLudo-v1.5.0-Windows-x64.zip` | 便携压缩包（内含 `VortLudo.exe` 与 `README.md`） |
 | `SHA256SUMS.txt` | 发行包 SHA-256 校验值 |
 
 > **运行要求**：Windows 10 / 11（64 位），使用系统内置 Edge WebView2 运行时；无需联网，全部词库、音效与世界语语音合成均 100% 本地离线运行。
@@ -57,7 +58,7 @@
 ## 核心特色
 
 ### 1. 庞大世界语知识体系与图鉴
-- **799 精选内置词库 + 74 枚原创 12×12 像素图标**：覆盖 6 大主题卡包（核心、KS 社交旅行、自然、生活、思维情感、词缀派生），深度构建 40+ 组 3–5 词同根大家族，支持自由勾选启用主题、SM-2 错题加权抽牌与 x-法自动转写（`cx -> ĉ` 等）。
+- **800 精选内置词库（中 / EN / 纯 EO 三语释义）+ 74 枚原创 12×12 像素图标（v1.5 国际版升级）**：覆盖 6 大主题卡包（核心、KS 社交旅行、自然、生活、思维情感、词缀派生），全量词条自带英文释义与 PIV 风格纯世界语释义；顶栏一键切换 `中文 / EN / EO`，牌桌答题、词卡与图鉴搜索同步切换。
 - **可视化「词根派生树（Radika Arbo）」**：在词典中按词根将词族展开为「核心基词 → 单层词缀派生 → 多层复合派生」三层分支树，支持 x-法/中文搜索、按规模/熟记率/字母排序，点击节点即可离线朗读与查看 IPA/例句。
 - **45 关联词互动矩阵（Tabelvortoj）**：完整收录 `ki- / ti- / i- / ĉi- / neni-` × `-u / -o / -a / -e / -el / -al / -am / -om / -es` 五行九列矩阵，内置 **探索图鉴**（悬停拆解公式 + 朗读 + 记忆口诀）与 **盲填速测模式**（点亮永久存档并联动局内小丑）。
 - **100% 离线世界语电子合成发音（eSpeak `eo`）**：内置标准世界语语音表、音节重音与 IPA 标注（如 `mal-sa-nu-LE-jo`），支持 `75–150 WPM` 语速调节与试听，任意内置词及自定义词均可离线朗读。
@@ -73,11 +74,13 @@
   - **材质**：玻璃卡（答对 `×2`，答错必碎 / 答对 25% 碎裂移除）、钢铁卡（留手牌每次结算 `×1.5`）、黄金卡（留手牌过关 `+$3`）、幸运卡（35% `+15` 倍率 / 20% `+$4`）。
   - **镀层**：闪箔（`+50` 筹码）、全息（`+10` 倍率）、多彩（`×1.5` 倍率），均带鼠标联动反光特效。
 - **商店 4 类密封补充包 & 9 张构词修牌卷轴**：每次商店刷出 2 枚密封卡袋（词族补充包、小丑盲盒包、天体星球包、**魔导修牌包**——现场抽 5 张牌库词卡直接改造或用「瘦身剪刀」删牌瘦身，不占卷轴槽）；左侧 HUD 点击「牌堆」可随时打开**牌库检视器**查看四花色与 `≥3` 同根词族雷达。
-- **3 栏盲注路线 & 6 种跳关标签 & 10 位 Boss 考官 & Ante 1–8 + 无尽模式**：包含 10 种特色 Boss 机制（新增无声考官、贪婪税吏、僵化巨像、构词幽灵）与 4 种出牌答题模式（世→中、中→世、构词拼装、真假快判）。
+- **10 大 Balatro 风格预设硬核挑战（Defioj · v1.5）**：在开局配置页一键切换「10 大挑战」页签——体验**玻璃大炮、无丑独行、反义世界、铁壁零弃、黄金银行家、词缀工厂、极简十六牌、KS 环游马拉松、闪电快答、十王试炼** 10 种定制规则与专属牌库，通关永久加盖挑战印章。
+- **24 项成就墙 + 8 款可解锁 Q 版柴门霍夫像素皮肤 + 像素战报卡 PNG 导出（v1.5）**：解锁成就自动点亮衣橱里的限定像素皮肤（经典绿星、KS 志愿者荧光绿马甲、墨镜牌神、词根侦探、星际宇航员、构词大魔导、金筹大帝、霓虹赛博博士），结算界面支持一键生成 1600×920 高清像素战报海报并下载 PNG 或复制到剪贴板。
+- **3 栏盲注路线 & 6 种跳关标签 & 10 位 Boss 考官 & Ante 1–8 + 无尽模式**：包含 10 种特色 Boss 机制（无声考官、贪婪税吏、僵化巨像、构词幽灵等）与 4 种出牌答题模式（世→中/英/纯世、释义→世、构词拼装、真假快判）。
 
-### 3. 100% 原创视听与桌面端摸鱼体验
+### 3. 100% 原创视听、移动端触屏与桌面端摸鱼体验
 - **全自研视听引擎**：WebGL 实时流动旋涡桌布 Shader、CRT 扫描线滤镜、Web Audio 自适应 3 氛围 Lo-fi 爵士配乐（牌局/商店/Boss 无缝切换）与连击升调复古音效，提供省电模式开关。
-- **中 / 世界语双语界面**：设置页一键切换简体中文 / Esperanto 界面。
+- **中 / 英 / 世界语三语界面 + 手机/平板触屏响应式（v1.5）**：支持 `?lang=zh|en|eo` 直达；手机与平板浏览器自动切换为顶置紧凑 HUD、横向触控手牌与单列弹窗，随手掏出手机也能搓牌背词。
 - **Windows 桌面增强**：无边框像素顶栏、全局老板键（`Ctrl+Alt+H`）隐藏至系统托盘并自动静音、`F8` 窗口置顶、`F11` 全屏切换、原子写入本机自动存档。
 
 ---
@@ -144,19 +147,19 @@
 - **桌面壳**：Tauri v2（Rust + `tauri-plugin-global-shortcut` + 系统托盘）
 - **前端界面**：React 19 + TypeScript 5.9 + Vite 7 + Zustand 5
 - **离线发音与音频**：`mespeak`（eSpeak `eo` 语音包）+ 纯 Web Audio API 实时合成
-- **测试框架**：Vitest 3（14 个测试文件，917 条自动化校验）
+- **测试框架**：Vitest 3（15 个测试文件，926 条自动化校验）
 
 ```text
 VortLudo/
 ├── src/
 │   ├── audio/        # Web Audio 合成音效、自适应 Lo-fi BGM、离线世界语 TTS
-│   ├── components/   # 牌桌 UI、开局配置、词卡/材质特效、补充包、牌库检视、词根树、45 关联词、柴门霍夫
-│   ├── data/         # 799 词库、74 像素图标、6 牌组、5 筹码、10 优惠券、30 小丑、9 卷轴、10 星球、4 补充包、45 关联词
-│   ├── engine/       # 牌型判定、材质/小丑/优惠券计分、构词与音韵、SM-2、教程状态机、Zustand Store 与单测
-│   ├── i18n/         # 简体中文 / Esperanto 双语词典
+│   ├── components/   # 牌桌 UI、开局配置与挑战、成就皮肤衣橱、战报卡弹窗、词卡特效、补充包、词根树、45 关联词、柴门霍夫
+│   ├── data/         # 800 词库与 EN/EO 释义、74 像素图标、6 牌组、5 筹码、10 挑战、24 成就、8 皮肤、10 优惠券、30 小丑、45 关联词
+│   ├── engine/       # 牌型判定、计分引擎、构词与音韵、SM-2、成就判定、Canvas 战报卡、教程状态机、Zustand Store 与单测
+│   ├── i18n/         # 简体中文 / English / Esperanto 三语词典
 │   ├── motion/       # 纯 TS 60fps 弹簧物理、FLIP 布局滑移、滚轮数字与粒子 FX 事件总线
 │   ├── platform/     # Tauri 桌面桥接与浏览器降级
-│   └── styles/       # 暗黑像素主题、闪卡/材质着色层、火焰与 60fps 动效样式
+│   └── styles/       # 暗黑像素主题、60fps 动效、v1.5 收集/挑战样式与手机/平板响应式样式
 ├── src-tauri/        # Rust 原生窗口、全局快捷键、托盘与原子存档读写
 └── scripts/          # 像素应用图标生成脚本
 ```
@@ -175,7 +178,7 @@ VortLudo/
 # 安装依赖
 pnpm install
 
-# 运行全部单元测试（917 项）
+# 运行全部单元测试（926 项）
 pnpm test
 
 # 类型检查与前端生产构建

@@ -1,16 +1,19 @@
 import { create } from 'zustand';
 import type {
+  AchievementId,
   BlindDef,
   BossId,
   BoosterPackId,
   CardEdition,
   CardEnhancement,
   CardInstance,
+  ChallengeId,
   ConsumableId,
   HandRankId,
   JokerId,
   QuizMode,
   QuizQuestion,
+  RunShareData,
   SaveData,
   ScoreResult,
   ScoreStep,
@@ -20,6 +23,7 @@ import type {
   StarterDeckId,
   Theme,
   VoucherId,
+  ZamenhofSkinId,
 } from '@/types/game';
 import { getAllVocab, getWord, registerCustomWords } from '@/data/vocab';
 import { JOKER_BY_ID, JOKERS, MAX_JOKERS } from '@/data/jokers';
@@ -30,6 +34,9 @@ import { SKIP_TAG_BY_ID, SKIP_TAGS } from '@/data/tags';
 import { DECK_BY_ID, DEFAULT_DECK_ID, isValidDeckId } from '@/data/decks';
 import { DEFAULT_STAKE_ID, hasStakeAtLeast, isValidStakeId } from '@/data/stakes';
 import { VOUCHER_BY_ID, computeVoucherMods, rollShopVoucher } from '@/data/vouchers';
+import { CHALLENGE_BY_ID, buildChallengeDeck, isValidChallengeId } from '@/data/challenges';
+import { isValidZamenhofSkinId } from '@/data/zamenhofSkins';
+import { evaluateAchievements, isSkinUnlocked, type AchievementEvalContext } from './achievements';
 import {
   buildTutorialDeck,
   buildTutorialMagicPack,
@@ -144,7 +151,15 @@ export interface RoundSummary {
   goldMultiplier?: number;
 }
 
-export type ModalId = 'none' | 'vortaro' | 'help' | 'settings' | 'deck' | 'run_setup';
+export type ModalId =
+  | 'none'
+  | 'vortaro'
+  | 'help'
+  | 'settings'
+  | 'deck'
+  | 'run_setup'
+  | 'trophies'
+  | 'share_card';
 
 interface GameStore {
   hydrated: boolean;
@@ -183,13 +198,19 @@ interface GameStore {
   modal: ModalId;
   deckId: StarterDeckId;
   stakeId: StakeId;
+  challengeId: ChallengeId | null;
   vouchers: VoucherId[];
   anteVoucher: VoucherId | null;
   anteVoucherBought: boolean;
   perfectStreak: number;
   glassBrokenCount: number;
   runBossOrder: BossId[];
+  runBestHand: number;
+  runAnswered: number;
+  runCorrect: number;
   lastClearStamp: { deckId: StarterDeckId; stakeId: StakeId; isNew: boolean } | null;
+  achievementToast: AchievementId | null;
+  lastRunShare: RunShareData | null;
   toast: string | null;
   alwaysOnTop: boolean;
   sortMode: 'pos' | 'theme';
@@ -197,6 +218,9 @@ interface GameStore {
   init: () => Promise<void>;
   setModal: (m: ModalId) => void;
   showToast: (msg: string) => void;
+  dismissAchievementToast: () => void;
+  setZamenhofSkin: (skinId: ZamenhofSkinId) => void;
+  buildCurrentShareData: () => RunShareData;
   setAlwaysOnTop: (on: boolean) => void;
   updateSettings: (patch: Partial<Settings>) => void;
   toggleScoreSpeed: () => void;
@@ -208,6 +232,7 @@ interface GameStore {
   selectDeck: (deckId: StarterDeckId) => void;
   selectStake: (stakeId: StakeId) => void;
   startNewRun: (overrideDeckId?: StarterDeckId, overrideStakeId?: StakeId) => void;
+  startChallenge: (challengeId: ChallengeId) => void;
   buyVoucher: () => void;
   startTutorial: () => void;
   exitTutorial: () => void;
@@ -248,23 +273,55 @@ export function shopPrice(base: number, halfPrice: boolean): number {
   return halfPrice ? Math.max(1, Math.floor(base / 2)) : base;
 }
 
-/** 当前牌组 + 优惠券下的小丑槽上限 */
-export function getMaxJokers(deckId: StarterDeckId, vouchers: VoucherId[]): number {
+/** 当前牌组 + 优惠券 + 挑战规则下的小丑槽上限 */
+export function getMaxJokers(
+  deckId: StarterDeckId,
+  vouchers: VoucherId[],
+  challengeId: ChallengeId | null = null,
+): number {
+  const ch = challengeId ? CHALLENGE_BY_ID[challengeId] : null;
+  if (ch && ch.rules.maxJokers !== undefined) {
+    // sen-jokero 等 0 槽挑战严格锁 0，不可通过优惠券破除
+    if (ch.rules.maxJokers === 0) return 0;
+    return Math.max(0, ch.rules.maxJokers + computeVoucherMods(vouchers).extraJokerSlots);
+  }
   return Math.max(1, MAX_JOKERS + DECK_BY_ID[deckId].jokerSlotsDelta + computeVoucherMods(vouchers).extraJokerSlots);
 }
 
-/** 当前牌组 + 优惠券下的手牌上限 */
-export function getHandSize(deckId: StarterDeckId, vouchers: VoucherId[]): number {
-  return Math.max(4, HAND_SIZE + DECK_BY_ID[deckId].handSizeDelta + computeVoucherMods(vouchers).handSizeBonus);
+/** 当前牌组 + 优惠券 + 挑战规则下的手牌上限 */
+export function getHandSize(
+  deckId: StarterDeckId,
+  vouchers: VoucherId[],
+  challengeId: ChallengeId | null = null,
+): number {
+  const ch = challengeId ? CHALLENGE_BY_ID[challengeId] : null;
+  const base = ch && ch.rules.handSize !== undefined ? ch.rules.handSize : HAND_SIZE + DECK_BY_ID[deckId].handSizeDelta;
+  return Math.max(4, base + computeVoucherMods(vouchers).handSizeBonus);
 }
 
 /** 每个盲注的基础出牌次数 */
-export function getBaseHands(deckId: StarterDeckId, vouchers: VoucherId[]): number {
-  return Math.max(1, HANDS_PER_BLIND + DECK_BY_ID[deckId].handsDelta + computeVoucherMods(vouchers).handsBonus);
+export function getBaseHands(
+  deckId: StarterDeckId,
+  vouchers: VoucherId[],
+  challengeId: ChallengeId | null = null,
+): number {
+  const ch = challengeId ? CHALLENGE_BY_ID[challengeId] : null;
+  const base = ch && ch.rules.baseHands !== undefined ? ch.rules.baseHands : HANDS_PER_BLIND + DECK_BY_ID[deckId].handsDelta;
+  return Math.max(1, base + computeVoucherMods(vouchers).handsBonus);
 }
 
-/** 每个盲注的基础弃牌次数（黑注及以上 -1） */
-export function getBaseDiscards(deckId: StarterDeckId, stakeId: StakeId, vouchers: VoucherId[]): number {
+/** 每个盲注的基础弃牌次数（黑注及以上 -1；rigida-turo 等 0 弃牌挑战严格锁 0） */
+export function getBaseDiscards(
+  deckId: StarterDeckId,
+  stakeId: StakeId,
+  vouchers: VoucherId[],
+  challengeId: ChallengeId | null = null,
+): number {
+  const ch = challengeId ? CHALLENGE_BY_ID[challengeId] : null;
+  if (ch && ch.rules.baseDiscards !== undefined) {
+    if (ch.rules.baseDiscards === 0) return 0;
+    return Math.max(0, ch.rules.baseDiscards + computeVoucherMods(vouchers).discardsBonus);
+  }
   return Math.max(
     1,
     DISCARDS_PER_BLIND +
@@ -272,6 +329,27 @@ export function getBaseDiscards(deckId: StarterDeckId, stakeId: StakeId, voucher
       (hasStakeAtLeast(stakeId, 'nigra') ? 1 : 0) +
       computeVoucherMods(vouchers).discardsBonus,
   );
+}
+
+/** 结合挑战倍率与赏金规则生成当前盲注定义 */
+export function blindForRun(
+  ante: number,
+  blindIndex: number,
+  stakeId: StakeId,
+  bossOrder: BossId[] | undefined,
+  challengeId: ChallengeId | null,
+): BlindDef {
+  let blind = getBlind(ante, blindIndex, stakeId, bossOrder);
+  if (challengeId) {
+    const rules = CHALLENGE_BY_ID[challengeId].rules;
+    if (rules.targetMult !== undefined && rules.targetMult !== 1) {
+      blind = { ...blind, target: Math.round(blind.target * rules.targetMult) };
+    }
+    if (rules.noBlindReward) {
+      blind = { ...blind, reward: 0 };
+    }
+  }
+  return blind;
 }
 
 /** 利息上限 */
@@ -300,6 +378,7 @@ export function getEffectiveShopPrice(
 interface ShopContext {
   deckId: StarterDeckId;
   stakeId: StakeId;
+  challengeId: ChallengeId | null;
   vouchers: VoucherId[];
   anteVoucher: VoucherId | null;
   anteVoucherBought: boolean;
@@ -309,6 +388,7 @@ function shopCtxOf(s: ShopContext): ShopContext {
   return {
     deckId: s.deckId,
     stakeId: s.stakeId,
+    challengeId: s.challengeId,
     vouchers: s.vouchers,
     anteVoucher: s.anteVoucher,
     anteVoucherBought: s.anteVoucherBought,
@@ -316,10 +396,12 @@ function shopCtxOf(s: ShopContext): ShopContext {
 }
 
 function baseRerollCost(ctx: ShopContext): number {
+  const challengeReroll = ctx.challengeId ? (CHALLENGE_BY_ID[ctx.challengeId].rules.rerollDelta ?? 0) : 0;
   return Math.max(
     1,
     3 +
       DECK_BY_ID[ctx.deckId].rerollDelta +
+      challengeReroll +
       (hasStakeAtLeast(ctx.stakeId, 'nigra') ? 1 : 0) -
       computeVoucherMods(ctx.vouchers).rerollDiscount,
   );
@@ -346,20 +428,26 @@ function sortHandCards(cards: CardInstance[], mode: 'pos' | 'theme'): CardInstan
 
 function buildShop(ownedJokers: JokerId[], halfPrice: boolean, ctx: ShopContext): ShopState {
   const mods = computeVoucherMods(ctx.vouchers);
-  const pool = shuffle(
-    JOKERS.filter((j) => !ownedJokers.includes(j.id)),
-    Math.random,
-  );
-  const jokers: ShopJokerOffer[] = pool
-    .slice(0, 3 + mods.extraJokerOffers)
-    .map((j) => ({ id: j.id, sold: false }));
+  const noShopJokers = ctx.challengeId ? Boolean(CHALLENGE_BY_ID[ctx.challengeId].rules.noShopJokers) : false;
+  const pool = noShopJokers
+    ? []
+    : shuffle(
+        JOKERS.filter((j) => !ownedJokers.includes(j.id)),
+        Math.random,
+      );
+  const jokers: ShopJokerOffer[] = noShopJokers
+    ? []
+    : pool.slice(0, 3 + mods.extraJokerOffers).map((j) => ({ id: j.id, sold: false }));
   const consumables: ShopConsumableOffer[] = shuffle(CONSUMABLES, Math.random)
     .slice(0, 2)
     .map((c) => ({ id: c.id, sold: false }));
   const planets: ShopPlanetOffer[] = shuffle(PLANETS, Math.random)
     .slice(0, 2 + mods.extraPlanetOffers)
     .map((p) => ({ id: p.id, sold: false }));
-  const packs: ShopPackOffer[] = rollShopPacks(Math.random).map((id) => ({ id, sold: false }));
+  const packIds: BoosterPackId[] = noShopJokers
+    ? shuffle(['vortpako', 'planedpako', 'rulajpako'] as BoosterPackId[], Math.random).slice(0, 2)
+    : rollShopPacks(Math.random);
+  const packs: ShopPackOffer[] = packIds.map((id) => ({ id, sold: false }));
 
   return {
     jokers,
@@ -388,6 +476,7 @@ function buildTutorialShop(): ShopState {
 }
 
 let toastTimer: ReturnType<typeof setTimeout> | null = null;
+let achToastTimer: ReturnType<typeof setTimeout> | null = null;
 
 interface PriceState extends ShopContext {
   shop: ShopState | null;
@@ -402,12 +491,79 @@ function priceFor(s: PriceState, base: number, kind: 'joker' | 'pack' | 'planet'
 }
 
 function maxJokersFor(s: PriceState): number {
-  return s.tutorialStep !== null ? MAX_JOKERS : getMaxJokers(s.deckId, s.vouchers);
+  return s.tutorialStep !== null ? MAX_JOKERS : getMaxJokers(s.deckId, s.vouchers, s.challengeId);
+}
+
+function formatShareDate(date = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
 export const useGameStore = create<GameStore>((set, get) => {
   const persist = (save: SaveData) => {
     void writeSaveRaw(JSON.stringify(save));
+  };
+
+  const makeShareData = (
+    s: GameStore,
+    outcome: RunShareData['outcome'],
+    overrides?: Partial<Pick<RunShareData, 'score' | 'bestHand' | 'money' | 'deckSize'>>,
+  ): RunShareData => ({
+    outcome,
+    ante: s.ante,
+    blindName: s.blind.name,
+    score: overrides?.score ?? s.score,
+    target: s.blind.target,
+    bestHand: overrides?.bestHand ?? s.runBestHand,
+    answered: s.runAnswered,
+    correct: s.runCorrect,
+    money: overrides?.money ?? s.money,
+    deckSize: overrides?.deckSize ?? s.deck.length,
+    deckId: s.deckId,
+    stakeId: s.stakeId,
+    challengeId: s.challengeId,
+    jokers: [...s.jokers],
+    vouchers: [...s.vouchers],
+    skinId: s.save.zamenhofSkin,
+    lang: s.save.settings.lang,
+    dateStr: formatShareDate(),
+  });
+
+  const checkAchievements = (runOverrides?: Partial<NonNullable<AchievementEvalContext['run']>>, silent = false) => {
+    const s = get();
+    if (!silent && s.tutorialStep !== null) return;
+    const runCtx: AchievementEvalContext['run'] =
+      runOverrides !== undefined
+        ? {
+            stakeId: s.stakeId,
+            challengeId: s.challengeId,
+            money: s.money,
+            perfectStreak: s.perfectStreak,
+            glassBrokenCount: s.glassBrokenCount,
+            packsBought: s.packsBought,
+            vouchersCount: s.vouchers.length,
+            jokers: s.jokers,
+            ...runOverrides,
+          }
+        : undefined;
+    const newly = evaluateAchievements({ save: s.save, run: runCtx });
+    if (newly.length === 0) return;
+    const nextSave: SaveData = {
+      ...s.save,
+      achievements: [...s.save.achievements, ...newly],
+    };
+    persist(nextSave);
+    if (silent) {
+      set({ save: nextSave });
+      return;
+    }
+    if (achToastTimer) clearTimeout(achToastTimer);
+    sfx.clear();
+    set({ save: nextSave, achievementToast: newly[0] });
+    achToastTimer = setTimeout(() => {
+      achToastTimer = null;
+      set({ achievementToast: null });
+    }, 4000);
   };
 
   const setupBlindPlay = (
@@ -417,20 +573,26 @@ export const useGameStore = create<GameStore>((set, get) => {
     save: SaveData,
     sortMode: 'pos' | 'theme',
     bossWeakened: boolean,
-    ctx: { deckId: StarterDeckId; stakeId: StakeId; vouchers: VoucherId[]; bossOrder: BossId[] },
+    ctx: {
+      deckId: StarterDeckId;
+      stakeId: StakeId;
+      vouchers: VoucherId[];
+      bossOrder: BossId[];
+      challengeId: ChallengeId | null;
+    },
   ) => {
-    const rawBlind = getBlind(ante, blindIndex, ctx.stakeId, ctx.bossOrder);
+    const rawBlind = blindForRun(ante, blindIndex, ctx.stakeId, ctx.bossOrder, ctx.challengeId);
     const blind: BlindDef =
       rawBlind.kind === 'boss' && bossWeakened
         ? { ...rawBlind, target: Math.round(rawBlind.target * 0.75) }
         : rawBlind;
     const now = Date.now();
     const weightOf = (c: CardInstance) => drawWeight(save.srs[c.wordId], now);
-    const handSize = getHandSize(ctx.deckId, ctx.vouchers);
+    const handSize = getHandSize(ctx.deckId, ctx.vouchers, ctx.challengeId);
     const drawn = drawCards({ draw: shuffle(deck, Math.random), discard: [] }, handSize, weightOf, Math.random);
     const isAvara = blind.boss === 'avara';
-    const baseHands = getBaseHands(ctx.deckId, ctx.vouchers);
-    const baseDiscards = getBaseDiscards(ctx.deckId, ctx.stakeId, ctx.vouchers);
+    const baseHands = getBaseHands(ctx.deckId, ctx.vouchers, ctx.challengeId);
+    const baseDiscards = getBaseDiscards(ctx.deckId, ctx.stakeId, ctx.vouchers, ctx.challengeId);
     const handsLeft = isAvara ? Math.max(1, baseHands - 1) : baseHands;
     let discardsLeft = isAvara ? Math.max(0, baseDiscards - 1) : baseDiscards;
     if (blind.boss === 'rigida') discardsLeft = 0;
@@ -492,23 +654,29 @@ export const useGameStore = create<GameStore>((set, get) => {
     modal: 'none',
     deckId: DEFAULT_DECK_ID,
     stakeId: DEFAULT_STAKE_ID,
+    challengeId: null,
     vouchers: [],
     anteVoucher: null,
     anteVoucherBought: false,
     perfectStreak: 0,
     glassBrokenCount: 0,
     runBossOrder: [],
+    runBestHand: 0,
+    runAnswered: 0,
+    runCorrect: 0,
     lastClearStamp: null,
+    achievementToast: null,
+    lastRunShare: null,
     toast: null,
     alwaysOnTop: false,
     sortMode: 'pos',
 
     async init() {
       const raw = await loadSaveRaw();
-      const save = parseSave(raw);
+      let save = parseSave(raw);
       if (typeof window !== 'undefined' && typeof window.location !== 'undefined') {
         const ql = new URLSearchParams(window.location.search).get('lang');
-        if (ql === 'eo' || ql === 'zh') {
+        if (ql === 'eo' || ql === 'zh' || ql === 'en') {
           save.settings.lang = ql;
         }
       }
@@ -518,6 +686,11 @@ export const useGameStore = create<GameStore>((set, get) => {
       bgm.configure(save.settings.bgmVolume, save.settings.bgmMuted, save.settings.muted);
       const deckId = isValidDeckId(save.selectedDeck) ? save.selectedDeck : DEFAULT_DECK_ID;
       const stakeId = isValidStakeId(save.selectedStake) ? save.selectedStake : DEFAULT_STAKE_ID;
+      const backfilled = evaluateAchievements({ save });
+      if (backfilled.length > 0) {
+        save = { ...save, achievements: [...save.achievements, ...backfilled] };
+        persist(save);
+      }
       set({ save, hydrated: true, deckId, stakeId });
     },
 
@@ -530,6 +703,34 @@ export const useGameStore = create<GameStore>((set, get) => {
       if (toastTimer) clearTimeout(toastTimer);
       set({ toast: msg });
       toastTimer = setTimeout(() => set({ toast: null }), 2800);
+    },
+
+    dismissAchievementToast() {
+      if (achToastTimer) {
+        clearTimeout(achToastTimer);
+        achToastTimer = null;
+      }
+      set({ achievementToast: null });
+    },
+
+    setZamenhofSkin(skinId) {
+      if (!isValidZamenhofSkinId(skinId)) return;
+      const s = get();
+      if (!isSkinUnlocked(skinId, s.save.achievements)) {
+        s.showToast('该皮肤尚未解锁，请先完成对应成就');
+        return;
+      }
+      sfx.select();
+      const nextSave: SaveData = { ...s.save, zamenhofSkin: skinId };
+      set({ save: nextSave });
+      persist(nextSave);
+    },
+
+    buildCurrentShareData() {
+      const s = get();
+      const outcome: RunShareData['outcome'] =
+        s.phase === 'gameover' ? 'gameover' : s.endless ? 'endless' : 'victory';
+      return makeShareData(s, outcome);
     },
 
     setAlwaysOnTop(alwaysOnTop) {
@@ -583,6 +784,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       const nextSave: SaveData = { ...prev, correlativeMastery: nextList };
       set({ save: nextSave });
       persist(nextSave);
+      checkAchievements();
     },
 
     importCustomWords(rawJson) {
@@ -652,13 +854,18 @@ export const useGameStore = create<GameStore>((set, get) => {
         save,
         deckId,
         stakeId,
+        challengeId: null,
         vouchers: [],
         anteVoucher: rollShopVoucher([], Math.random),
         anteVoucherBought: false,
         perfectStreak: 0,
         glassBrokenCount: 0,
         runBossOrder,
+        runBestHand: 0,
+        runAnswered: 0,
+        runCorrect: 0,
         lastClearStamp: null,
+        lastRunShare: null,
         deck,
         drawPile: deck,
         discardPile: [],
@@ -666,15 +873,15 @@ export const useGameStore = create<GameStore>((set, get) => {
         selected: [],
         ante: 1,
         blindIndex: 0,
-        blind: getBlind(1, 0, stakeId, runBossOrder),
+        blind: blindForRun(1, 0, stakeId, runBossOrder, null),
         skipTags: rollSkipTags(),
         skippedIndices: [],
         shopHalfPrice: false,
         bossWeakened: false,
         handLevels: defaultHandLevels(),
         score: 0,
-        handsLeft: getBaseHands(deckId, []),
-        discardsLeft: getBaseDiscards(deckId, stakeId, []),
+        handsLeft: getBaseHands(deckId, [], null),
+        discardsLeft: getBaseDiscards(deckId, stakeId, [], null),
         handsPlayedThisBlind: 0,
         discardsUsedThisBlind: 0,
         money: Math.max(0, START_MONEY + deckDef.startMoneyDelta),
@@ -693,6 +900,93 @@ export const useGameStore = create<GameStore>((set, get) => {
         toast: null,
         phase: 'blind_select',
       });
+      checkAchievements({});
+    },
+
+    startChallenge(challengeId) {
+      if (!isValidChallengeId(challengeId)) return;
+      sfx.deal();
+      if (toastTimer) {
+        clearTimeout(toastTimer);
+        toastTimer = null;
+      }
+      const s = get();
+      const prevSave = s.save;
+      const def = CHALLENGE_BY_ID[challengeId];
+      const rules = def.rules;
+      const deckId: StarterDeckId = DEFAULT_DECK_ID;
+      const stakeId: StakeId = DEFAULT_STAKE_ID;
+      const deck = buildChallengeDeck(challengeId, getAllVocab(), prevSave.enabledThemes, nextUid, Math.random);
+      const startingJokers = [...def.startingJokers];
+      const startingConsumables = [...def.startingConsumables];
+      const startingVouchers = [...def.startingVouchers];
+      const seenJokers = [...prevSave.seenJokers];
+      for (const j of startingJokers) if (!seenJokers.includes(j)) seenJokers.push(j);
+      const seenVouchers = [...prevSave.seenVouchers];
+      for (const v of startingVouchers) if (!seenVouchers.includes(v)) seenVouchers.push(v);
+      const save: SaveData = {
+        ...prevSave,
+        seenJokers,
+        seenVouchers,
+        stats: { ...prevSave.stats, runs: prevSave.stats.runs + 1 },
+      };
+      persist(save);
+      const runBossOrder =
+        rules.forcedBossOrder && rules.forcedBossOrder.length > 0
+          ? [...rules.forcedBossOrder]
+          : rollBossOrder(Math.random);
+      const startMoney = rules.startMoney !== undefined ? Math.max(0, rules.startMoney) : START_MONEY;
+      set({
+        save,
+        deckId,
+        stakeId,
+        challengeId,
+        vouchers: startingVouchers,
+        anteVoucher: rollShopVoucher(startingVouchers, Math.random),
+        anteVoucherBought: false,
+        perfectStreak: 0,
+        glassBrokenCount: 0,
+        runBossOrder,
+        runBestHand: 0,
+        runAnswered: 0,
+        runCorrect: 0,
+        lastClearStamp: null,
+        lastRunShare: null,
+        deck,
+        drawPile: deck,
+        discardPile: [],
+        hand: [],
+        selected: [],
+        ante: 1,
+        blindIndex: 0,
+        blind: blindForRun(1, 0, stakeId, runBossOrder, challengeId),
+        skipTags: rollSkipTags(),
+        skippedIndices: [],
+        shopHalfPrice: false,
+        bossWeakened: false,
+        handLevels: defaultHandLevels(),
+        score: 0,
+        handsLeft: getBaseHands(deckId, startingVouchers, challengeId),
+        discardsLeft: getBaseDiscards(deckId, stakeId, startingVouchers, challengeId),
+        handsPlayedThisBlind: 0,
+        discardsUsedThisBlind: 0,
+        money: startMoney,
+        jokers: startingJokers,
+        consumables: startingConsumables,
+        packsBought: 0,
+        endless: false,
+        quiz: null,
+        playback: null,
+        roundSummary: null,
+        shop: null,
+        openPack: null,
+        packSelectedUids: [],
+        tutorialStep: null,
+        modal: 'none',
+        toast: null,
+        phase: 'blind_select',
+      });
+      checkAchievements({});
     },
 
     startTutorial() {
@@ -701,12 +995,17 @@ export const useGameStore = create<GameStore>((set, get) => {
       set({
         deckId: 'verda',
         stakeId: 'blanka',
+        challengeId: null,
         vouchers: [],
         anteVoucher: null,
         anteVoucherBought: false,
         perfectStreak: 0,
         glassBrokenCount: 0,
+        runBestHand: 0,
+        runAnswered: 0,
+        runCorrect: 0,
         lastClearStamp: null,
+        lastRunShare: null,
         deck,
         drawPile,
         discardPile: [],
@@ -794,6 +1093,7 @@ export const useGameStore = create<GameStore>((set, get) => {
           stakeId: s.stakeId,
           vouchers: s.vouchers,
           bossOrder: s.runBossOrder,
+          challengeId: s.challengeId,
         }),
       );
     },
@@ -827,7 +1127,7 @@ export const useGameStore = create<GameStore>((set, get) => {
           Math.random,
         );
         const preferred = pool.find((j) => j.rarity === 'rare') ?? pool[0];
-        const maxJ = s.tutorialStep !== null ? MAX_JOKERS : getMaxJokers(s.deckId, s.vouchers);
+        const maxJ = s.tutorialStep !== null ? MAX_JOKERS : getMaxJokers(s.deckId, s.vouchers, s.challengeId);
         if (preferred && jokers.length < maxJ) {
           jokers = [...jokers, preferred.id];
           if (!save.seenJokers.includes(preferred.id)) {
@@ -868,10 +1168,11 @@ export const useGameStore = create<GameStore>((set, get) => {
         blind:
           s.tutorialStep !== null
             ? getTutorialBlind(nextIdx)
-            : getBlind(s.ante, nextIdx, s.stakeId, s.runBossOrder),
+            : blindForRun(s.ante, nextIdx, s.stakeId, s.runBossOrder, s.challengeId),
         skippedIndices: [...s.skippedIndices, s.blindIndex],
       });
       s.showToast(msg);
+      checkAchievements({});
     },
 
     continueEndless() {
@@ -941,7 +1242,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       const kept = s.hand.filter((c) => !selSet.has(c.uid));
       const tossed = s.hand.filter((c) => selSet.has(c.uid));
       const now = Date.now();
-      const handSize = s.tutorialStep !== null ? HAND_SIZE : getHandSize(s.deckId, s.vouchers);
+      const handSize = s.tutorialStep !== null ? HAND_SIZE : getHandSize(s.deckId, s.vouchers, s.challengeId);
       const drawn = drawCards(
         { draw: s.drawPile, discard: [...s.discardPile, ...tossed] },
         Math.max(0, handSize - kept.length),
@@ -961,6 +1262,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       if (disBonus > 0) {
         sfx.coin();
         s.showToast('碎金拆解 +$2！');
+        checkAchievements({});
       }
     },
 
@@ -1006,6 +1308,12 @@ export const useGameStore = create<GameStore>((set, get) => {
       const isSpektro = bossActive && s.blind.boss === 'spektro';
       const tax = bossActive && s.blind.boss === 'imposto' ? Math.min(2, s.money) : 0;
       const pool = getAllVocab();
+      const bossLimit = isRapida ? 6000 : 0;
+      const challengeLimit =
+        bossActive && s.challengeId ? (CHALLENGE_BY_ID[s.challengeId].rules.quizTimeLimitMs ?? 0) : 0;
+      const effectiveTimeLimit =
+        bossLimit > 0 && challengeLimit > 0 ? Math.min(bossLimit, challengeLimit) : bossLimit || challengeLimit;
+      const quizLang = s.save.settings.lang;
 
       const questions = played.map((c, idx) => {
         const w = getWord(c.wordId);
@@ -1027,7 +1335,7 @@ export const useGameStore = create<GameStore>((set, get) => {
           else if (idx % 2 === 1 && s.ante >= 2) mode = 'zh2eo';
           else mode = 'eo2zh';
         }
-        const q = generateQuestion(c.uid, w, pool, mode, Math.random, isRapida ? 6000 : 0);
+        const q = generateQuestion(c.uid, w, pool, mode, Math.random, effectiveTimeLimit, quizLang);
         let out: QuizQuestion = isNebulo ? { ...q, hideIcon: true } : q;
         if (isSilento) out = { ...out, silent: true };
         return out;
@@ -1076,6 +1384,8 @@ export const useGameStore = create<GameStore>((set, get) => {
 
       set({
         save: nextSave,
+        runAnswered: inTutorial ? s.runAnswered : s.runAnswered + 1,
+        runCorrect: inTutorial ? s.runCorrect : s.runCorrect + (correct ? 1 : 0),
         quiz: {
           ...s.quiz,
           results: [...s.quiz.results, { uid: q.uid, wordId: q.wordId, correct, responseMs: elapsed }],
@@ -1230,9 +1540,10 @@ export const useGameStore = create<GameStore>((set, get) => {
       const nextDeck = brokenSet.size > 0 ? s.deck.filter((c) => !brokenSet.has(c.uid)) : s.deck;
       const discarded = [...s.discardPile, ...survivingPlayed];
       const inTutorial = s.tutorialStep !== null;
-      const handSize = inTutorial ? HAND_SIZE : getHandSize(s.deckId, s.vouchers);
+      const handSize = inTutorial ? HAND_SIZE : getHandSize(s.deckId, s.vouchers, s.challengeId);
       const perfectStreak = played.length > 0 && played.every((p) => p.correct) ? s.perfectStreak + 1 : 0;
       const glassBrokenCount = s.glassBrokenCount + result.brokenUids.length;
+      const nextRunBestHand = Math.max(s.runBestHand, result.total);
 
       if (brokenSet.size > 0) {
         const names = played
@@ -1262,6 +1573,7 @@ export const useGameStore = create<GameStore>((set, get) => {
         const goldMultiplier = s.jokers.includes('igx') ? 2 : 1;
         const goldCardBonus = goldCardCount * 3 * goldMultiplier;
         const totalEarned = blindReward + handsBonus + interest + goldCardBonus;
+        const finalMoney = newMoney + totalEarned;
         const roundSummary: RoundSummary = {
           blind: s.blind,
           blindReward,
@@ -1282,10 +1594,11 @@ export const useGameStore = create<GameStore>((set, get) => {
             save: tutSave,
             deck: nextDeck,
             score: newScore,
-            money: newMoney + totalEarned,
+            money: finalMoney,
             handsLeft,
             perfectStreak,
             glassBrokenCount,
+            runBestHand: nextRunBestHand,
             playback: null,
             selected: [],
             roundSummary,
@@ -1302,29 +1615,55 @@ export const useGameStore = create<GameStore>((set, get) => {
             };
 
         if (!inTutorial && !s.endless && s.ante >= MAX_ANTE && s.blindIndex === 2) {
-          const prevClears = clearSave.deckClears?.[s.deckId] ?? [];
-          const isNew = !prevClears.includes(s.stakeId);
-          clearSave = {
-            ...clearSave,
-            deckClears: {
-              ...(clearSave.deckClears ?? {}),
-              [s.deckId]: isNew ? [...prevClears, s.stakeId] : prevClears,
-            },
-          };
+          let lastClearStamp: GameStore['lastClearStamp'] = null;
+          if (s.challengeId) {
+            const prevCh = clearSave.challengeClears ?? [];
+            if (!prevCh.includes(s.challengeId)) {
+              clearSave = { ...clearSave, challengeClears: [...prevCh, s.challengeId] };
+            }
+          } else {
+            const prevClears = clearSave.deckClears?.[s.deckId] ?? [];
+            const isNew = !prevClears.includes(s.stakeId);
+            clearSave = {
+              ...clearSave,
+              deckClears: {
+                ...(clearSave.deckClears ?? {}),
+                [s.deckId]: isNew ? [...prevClears, s.stakeId] : prevClears,
+              },
+            };
+            lastClearStamp = { deckId: s.deckId, stakeId: s.stakeId, isNew };
+          }
           persist(clearSave);
+          const lastRunShare = makeShareData(
+            { ...s, save: clearSave, runBestHand: nextRunBestHand },
+            'victory',
+            { score: newScore, bestHand: nextRunBestHand, money: finalMoney, deckSize: nextDeck.length },
+          );
           set({
             save: clearSave,
             deck: nextDeck,
             score: newScore,
-            money: newMoney + totalEarned,
+            money: finalMoney,
             handsLeft,
             perfectStreak,
             glassBrokenCount,
+            runBestHand: nextRunBestHand,
             playback: null,
             selected: [],
             roundSummary,
-            lastClearStamp: { deckId: s.deckId, stakeId: s.stakeId, isNew },
+            lastClearStamp,
+            lastRunShare,
             phase: 'victory',
+          });
+          checkAchievements({
+            blindCleared: true,
+            wonRun: true,
+            challengeCleared: Boolean(s.challengeId),
+            lastRankId: result.rank?.id ?? null,
+            lastHandTotal: result.total,
+            money: finalMoney,
+            perfectStreak,
+            glassBrokenCount,
           });
           return;
         }
@@ -1334,15 +1673,28 @@ export const useGameStore = create<GameStore>((set, get) => {
           save: clearSave,
           deck: nextDeck,
           score: newScore,
-          money: newMoney + totalEarned,
+          money: finalMoney,
           handsLeft,
           perfectStreak,
           glassBrokenCount,
+          runBestHand: nextRunBestHand,
           playback: null,
           selected: [],
           roundSummary,
           phase: 'round_clear',
         });
+        if (!inTutorial) {
+          checkAchievements({
+            blindCleared: true,
+            wonRun: false,
+            challengeCleared: false,
+            lastRankId: result.rank?.id ?? null,
+            lastHandTotal: result.total,
+            money: finalMoney,
+            perfectStreak,
+            glassBrokenCount,
+          });
+        }
         return;
       }
 
@@ -1357,6 +1709,7 @@ export const useGameStore = create<GameStore>((set, get) => {
             money: newMoney,
             perfectStreak,
             glassBrokenCount,
+            runBestHand: nextRunBestHand,
             handsLeft: 3,
             handsPlayedThisBlind: s.handsPlayedThisBlind + 1,
             hand: sortHandCards([...kept, ...drawn.drawn], s.sortMode),
@@ -1371,6 +1724,11 @@ export const useGameStore = create<GameStore>((set, get) => {
         }
 
         sfx.lose();
+        const lastRunShare = makeShareData(
+          { ...s, save, runBestHand: nextRunBestHand },
+          'gameover',
+          { score: newScore, bestHand: nextRunBestHand, money: newMoney, deckSize: nextDeck.length },
+        );
         set({
           save,
           deck: nextDeck,
@@ -1379,9 +1737,21 @@ export const useGameStore = create<GameStore>((set, get) => {
           handsLeft: 0,
           perfectStreak,
           glassBrokenCount,
+          runBestHand: nextRunBestHand,
           playback: null,
           selected: [],
+          lastRunShare,
           phase: 'gameover',
+        });
+        checkAchievements({
+          blindCleared: false,
+          wonRun: false,
+          challengeCleared: false,
+          lastRankId: result.rank?.id ?? null,
+          lastHandTotal: result.total,
+          money: newMoney,
+          perfectStreak,
+          glassBrokenCount,
         });
         return;
       }
@@ -1404,6 +1774,7 @@ export const useGameStore = create<GameStore>((set, get) => {
         handsLeft,
         perfectStreak,
         glassBrokenCount,
+        runBestHand: nextRunBestHand,
         handsPlayedThisBlind: s.handsPlayedThisBlind + 1,
         hand: inTutorial ? [...kept, ...drawn.drawn] : sortHandCards([...kept, ...drawn.drawn], s.sortMode),
         drawPile: drawn.draw,
@@ -1413,6 +1784,18 @@ export const useGameStore = create<GameStore>((set, get) => {
         tutorialStep: nextTutorialStep,
         phase: 'play',
       });
+      if (!inTutorial) {
+        checkAchievements({
+          blindCleared: false,
+          wonRun: false,
+          challengeCleared: false,
+          lastRankId: result.rank?.id ?? null,
+          lastHandTotal: result.total,
+          money: newMoney,
+          perfectStreak,
+          glassBrokenCount,
+        });
+      }
     },
 
     openShop() {
@@ -1471,6 +1854,7 @@ export const useGameStore = create<GameStore>((set, get) => {
         shop: { ...s.shop, jokers: nextShopOffers },
         tutorialStep: s.tutorialStep === 'shop_jokers' ? 'shop_pack' : s.tutorialStep,
       });
+      checkAchievements({});
     },
 
     sellJoker(slotIdx) {
@@ -1675,6 +2059,7 @@ export const useGameStore = create<GameStore>((set, get) => {
           packs: s.shop.packs.map((o, i) => (i === offerIdx ? { ...o, sold: true } : o)),
         },
       });
+      checkAchievements({});
     },
 
     pickPackWord(uid) {
@@ -1714,6 +2099,7 @@ export const useGameStore = create<GameStore>((set, get) => {
         tutorialStep: s.tutorialStep === 'shop_pack' ? 'shop_ready' : s.tutorialStep,
       });
       s.showToast(`盲盒出货！获得小丑「${JOKER_BY_ID[jokerId].zh}」`);
+      checkAchievements({});
     },
 
     pickPackPlanet(rankId) {
@@ -1879,6 +2265,7 @@ export const useGameStore = create<GameStore>((set, get) => {
         },
       });
       s.showToast(`永久优惠券「${def.zh}」已生效：${def.desc}`);
+      checkAchievements({});
     },
 
     rerollShop() {
@@ -1932,7 +2319,7 @@ export const useGameStore = create<GameStore>((set, get) => {
         blindIndex,
         anteVoucher,
         anteVoucherBought,
-        blind: getBlind(ante, blindIndex, s.stakeId, s.runBossOrder),
+        blind: blindForRun(ante, blindIndex, s.stakeId, s.runBossOrder, s.challengeId),
         skipTags,
         skippedIndices,
         bossWeakened,

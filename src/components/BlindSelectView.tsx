@@ -1,17 +1,20 @@
-import { BOSSES, getBlind, MAX_ANTE } from '@/engine/blinds';
+import { BOSSES, MAX_ANTE } from '@/engine/blinds';
 import { getTutorialBlind } from '@/engine/tutorial';
 import { SKIP_TAG_BY_ID } from '@/data/tags';
-import { useGameStore } from '@/engine/runStore';
+import { blindForRun, useGameStore } from '@/engine/runStore';
 import { tr } from '@/i18n/strings';
 import { emitFx } from '@/motion/fxBus';
 import { STAKE_BY_ID } from '@/data/stakes';
+import { CHALLENGE_BY_ID } from '@/data/challenges';
 
 export function BlindSelectView() {
   const ante = useGameStore((s) => s.ante);
   const blindIndex = useGameStore((s) => s.blindIndex);
   const stakeId = useGameStore((s) => s.stakeId);
+  const challengeId = useGameStore((s) => s.challengeId);
   const runBossOrder = useGameStore((s) => s.runBossOrder);
   const stakeDef = STAKE_BY_ID[stakeId];
+  const challengeDef = challengeId ? CHALLENGE_BY_ID[challengeId] : null;
   const skipTags = useGameStore((s) => s.skipTags);
   const skippedIndices = useGameStore((s) => s.skippedIndices);
   const bossWeakened = useGameStore((s) => s.bossWeakened);
@@ -21,7 +24,10 @@ export function BlindSelectView() {
   const skipCurrentBlind = useGameStore((s) => s.skipCurrentBlind);
 
   const blinds = [0, 1, 2].map((idx) => {
-    const b = tutorialStep !== null ? getTutorialBlind(idx) : getBlind(ante, idx, stakeId, runBossOrder);
+    const b =
+      tutorialStep !== null
+        ? getTutorialBlind(idx)
+        : blindForRun(ante, idx, stakeId, runBossOrder, challengeId);
     if (b.kind === 'boss' && bossWeakened) {
       return { ...b, target: Math.round(b.target * 0.75) };
     }
@@ -37,11 +43,19 @@ export function BlindSelectView() {
           </div>
           <div style={{ fontSize: 12, color: '#b4bec7' }}>{tr(lang, 'blindSelectSub')}</div>
         </div>
-        {stakeId !== 'blanka' && stakeDef && (
-          <span className="run-badge-row" title={stakeDef.cumulativeDesc}>
-            <span className="stake-dot" style={{ background: stakeDef.color, borderColor: stakeDef.ringColor }} />
-            {stakeDef.zh} · {stakeDef.eo}
+        {challengeDef ? (
+          <span className="run-badge-row" style={{ borderColor: challengeDef.accent }} title={lang === 'en' ? challengeDef.descEn : lang === 'eo' ? challengeDef.descEo : challengeDef.descZh}>
+            <span style={{ color: challengeDef.accent, fontWeight: 800 }}>† {challengeDef.glyph}</span>
+            {lang === 'en' ? challengeDef.en : lang === 'eo' ? challengeDef.eo : challengeDef.zh}
           </span>
+        ) : (
+          stakeId !== 'blanka' &&
+          stakeDef && (
+            <span className="run-badge-row" title={stakeDef.cumulativeDesc}>
+              <span className="stake-dot" style={{ background: stakeDef.color, borderColor: stakeDef.ringColor }} />
+              {stakeDef.zh} · {stakeDef.eo}
+            </span>
+          )
         )}
       </div>
 

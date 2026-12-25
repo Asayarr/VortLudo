@@ -10,6 +10,9 @@ import { speakEsperanto } from '@/audio/eoSpeech';
 import { emitFx } from '@/motion/fxBus';
 import { DECK_BY_ID } from '@/data/decks';
 import { STAKE_BY_ID } from '@/data/stakes';
+import { CHALLENGE_BY_ID } from '@/data/challenges';
+import { tr } from '@/i18n/strings';
+import type { Lang } from '@/types/game';
 import { useRollingNumber } from '@/motion/useRollingNumber';
 
 const RANK_DEMOS: Record<HandRankId, { wordIds: string[]; tip: string }> = {
@@ -265,15 +268,26 @@ export function SettingsModal() {
               </button>
             </div>
           </div>
-          <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span>界面语言（简体中文 / Esperanto）</span>
-            <button
-              className="px-btn sm blue"
-              onClick={() => updateSettings({ lang: settings.lang === 'zh' ? 'eo' : 'zh' })}
-            >
-              {settings.lang === 'zh' ? '当前：简体中文（切 EO）' : 'Nune: Esperanto (al 中文)'}
-            </button>
-          </label>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <span>界面与词库语言（中文 / EN / EO）</span>
+            <div style={{ display: 'flex', gap: 6 }}>
+              {([
+                { id: 'zh', label: '中文' },
+                { id: 'en', label: 'EN' },
+                { id: 'eo', label: 'EO' },
+              ] as { id: Lang; label: string }[]).map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  data-testid={`settings-lang-${item.id}`}
+                  className={`px-btn sm ${settings.lang === item.id ? 'gold' : 'blue'}`}
+                  onClick={() => updateSettings({ lang: item.id })}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          </div>
           <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <span>结算演出速度（连击弹跳倍速）</span>
             <button
@@ -358,16 +372,21 @@ export function RoundOverlays() {
   const score = useGameStore((s) => s.score);
   const blind = useGameStore((s) => s.blind);
   const ante = useGameStore((s) => s.ante);
+  const lang = useGameStore((s) => s.save.settings.lang);
   const lowPower = useGameStore((s) => s.save.settings.lowPower);
   const openShop = useGameStore((s) => s.openShop);
   const continueEndless = useGameStore((s) => s.continueEndless);
   const startNewRun = useGameStore((s) => s.startNewRun);
+  const startChallenge = useGameStore((s) => s.startChallenge);
+  const setModal = useGameStore((s) => s.setModal);
   const goTitle = useGameStore((s) => s.goTitle);
   const deckId = useGameStore((s) => s.deckId);
   const stakeId = useGameStore((s) => s.stakeId);
+  const challengeId = useGameStore((s) => s.challengeId);
   const lastClearStamp = useGameStore((s) => s.lastClearStamp);
   const deckDef = DECK_BY_ID[deckId];
   const stakeDef = STAKE_BY_ID[stakeId];
+  const challengeDef = challengeId ? CHALLENGE_BY_ID[challengeId] : null;
 
   const cashoutRows = useMemo<CashoutRow[]>(() => {
     if (!summary) return [];
@@ -528,36 +547,71 @@ export function RoundOverlays() {
   }
 
   if (phase === 'victory') {
+    const chLabel = challengeDef
+      ? lang === 'en'
+        ? challengeDef.en
+        : lang === 'eo'
+          ? challengeDef.eo
+          : challengeDef.zh
+      : null;
     return (
       <div className="modal-backdrop modal-backdrop-enter">
-        <div className="px-panel modal-box modal-box-enter" style={{ textAlign: 'center', maxWidth: 460 }}>
+        <div className="px-panel modal-box modal-box-enter" style={{ textAlign: 'center', maxWidth: 480 }}>
           <div style={{ fontSize: 34, fontWeight: 700, color: '#f5b935' }}>★ GRATULON! ★</div>
-          <div style={{ fontSize: 16, margin: '8px 0 14px' }}>
-            恭喜通关 VortLudo 全部 8 个 Ante！
+          <div style={{ fontSize: 16, margin: '8px 0 12px' }}>
+            {challengeDef
+              ? `† ${tr(lang, 'challengeCleared')} · ${chLabel}`
+              : lang === 'en'
+                ? 'Congratulations! You cleared all 8 Antes of VortLudo!'
+                : lang === 'eo'
+                  ? 'Gratulon! Vi venkis ĉiujn 8 Antojn de VortLudo!'
+                  : '恭喜通关 VortLudo 全部 8 个 Ante！'}
           </div>
-          <div style={{ fontSize: 13, color: '#b4bec7', marginBottom: 16 }}>
-            最终盲注得分 {score} / {blind.target}。你可以继续冲击无尽模式，或开启新牌局！
+          <div style={{ fontSize: 13, color: '#b4bec7', marginBottom: 14 }}>
+            {lang === 'en'
+              ? `Final blind score ${score} / ${blind.target}. Share your pixel run card, enter Endless mode, or start a new run!`
+              : lang === 'eo'
+                ? `Fina poentaro ${score} / ${blind.target}. Kundividu vian raporton, daŭrigu senfine aŭ komencu novan ludon!`
+                : `最终盲注得分 ${score} / ${blind.target}。你可以生成像素战报卡分享、进入无尽模式，或开启新牌局！`}
           </div>
-          {deckDef && stakeDef && (
-            <div className="run-badge-row" style={{ justifyContent: 'center', marginBottom: 10 }}>
-              <span style={{ color: deckDef.accent }}>{deckDef.glyph}</span>
-              <span>{deckDef.zh}</span>
-              <span className="stake-dot" style={{ background: stakeDef.color, borderColor: stakeDef.ringColor }} />
-              <span>{stakeDef.zh}</span>
+          {challengeDef ? (
+            <div className="clear-stamp challenge-clear-stamp" data-testid="challenge-clear-stamp">
+              † {tr(lang, 'challengeCleared')} · {challengeDef.glyph} {chLabel}
             </div>
-          )}
-          {lastClearStamp && deckDef && stakeDef && (
-            <div className="clear-stamp">已加盖【{deckDef.zh} · {stakeDef.zh}】通关印章！</div>
+          ) : (
+            <>
+              {deckDef && stakeDef && (
+                <div className="run-badge-row" style={{ justifyContent: 'center', marginBottom: 10 }}>
+                  <span style={{ color: deckDef.accent }}>{deckDef.glyph}</span>
+                  <span>{deckDef.zh}</span>
+                  <span className="stake-dot" style={{ background: stakeDef.color, borderColor: stakeDef.ringColor }} />
+                  <span>{stakeDef.zh}</span>
+                </div>
+              )}
+              {lastClearStamp && deckDef && stakeDef && (
+                <div className="clear-stamp">已加盖【{deckDef.zh} · {stakeDef.zh}】通关印章！</div>
+              )}
+            </>
           )}
           <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
-            <button className="px-btn gold" onClick={continueEndless}>
-              进入无尽模式 ∞
+            <button
+              className="px-btn blue"
+              data-testid="open-share-card"
+              onClick={() => setModal('share_card')}
+            >
+              ▣ {tr(lang, 'shareCard')}
             </button>
-            <button className="px-btn green" onClick={() => startNewRun()}>
-              再来一局
+            <button className="px-btn gold" onClick={continueEndless}>
+              {lang === 'en' ? 'Endless Mode ∞' : lang === 'eo' ? 'Senfina Reĝimo ∞' : '进入无尽模式 ∞'}
+            </button>
+            <button
+              className="px-btn green"
+              onClick={() => (challengeDef ? startChallenge(challengeDef.id) : startNewRun())}
+            >
+              {lang === 'en' ? 'Play Again' : lang === 'eo' ? 'Ludi Denove' : '再来一局'}
             </button>
             <button className="px-btn" onClick={goTitle}>
-              返回标题
+              {lang === 'en' ? 'Title' : lang === 'eo' ? 'Titolo' : '返回标题'}
             </button>
           </div>
         </div>
@@ -566,22 +620,52 @@ export function RoundOverlays() {
   }
 
   if (phase === 'gameover') {
+    const chLabel = challengeDef
+      ? lang === 'en'
+        ? challengeDef.en
+        : lang === 'eo'
+          ? challengeDef.eo
+          : challengeDef.zh
+      : null;
     return (
       <div className="modal-backdrop modal-backdrop-enter">
-        <div className="px-panel modal-box modal-box-enter" style={{ textAlign: 'center', maxWidth: 440 }}>
+        <div className="px-panel modal-box modal-box-enter" style={{ textAlign: 'center', maxWidth: 460 }}>
           <div style={{ fontSize: 32, fontWeight: 700, color: '#ff4542' }}>LUDO FINITA</div>
+          {challengeDef && (
+            <div className="run-badge-row" style={{ justifyContent: 'center', marginTop: 6 }}>
+              <span style={{ color: challengeDef.accent }}>† {challengeDef.glyph} {chLabel}</span>
+            </div>
+          )}
           <div style={{ fontSize: 15, margin: '8px 0 14px' }}>
-            倒在 Ante {ante} · {blind.zh}（{score} / {blind.target} 分）
+            {lang === 'en'
+              ? `Defeated at Ante ${ante} · ${blind.kind === 'small' ? 'Small Blind' : blind.kind === 'big' ? 'Big Blind' : blind.name} (${score} / ${blind.target})`
+              : lang === 'eo'
+                ? `Malvenko ĉe Ante ${ante} · ${blind.name} (${score} / ${blind.target})`
+                : `倒在 Ante ${ante} · ${blind.zh}（${score} / ${blind.target} 分）`}
           </div>
           <div style={{ fontSize: 12, color: '#b4bec7', marginBottom: 16 }}>
-            答错的单词已经加入复习权重，下一局更容易抽到它们巩固记忆！
+            {lang === 'en'
+              ? 'Missed words gained higher SRS review weight so they appear sooner next run!'
+              : lang === 'eo'
+                ? 'Eraraj vortoj ricevis pli altan revizian pezon por la sekva ludo!'
+                : '答错的单词已经加入复习权重，下一局更容易抽到它们巩固记忆！'}
           </div>
-          <div style={{ display: 'flex', gap: 10, justifyContent: 'center' }}>
-            <button className="px-btn red" onClick={() => startNewRun()}>
-              重新开局
+          <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
+            <button
+              className="px-btn blue"
+              data-testid="open-share-card"
+              onClick={() => setModal('share_card')}
+            >
+              ▣ {tr(lang, 'shareCard')}
+            </button>
+            <button
+              className="px-btn red"
+              onClick={() => (challengeDef ? startChallenge(challengeDef.id) : startNewRun())}
+            >
+              {lang === 'en' ? 'New Run' : lang === 'eo' ? 'Nova Ludo' : '重新开局'}
             </button>
             <button className="px-btn" onClick={goTitle}>
-              返回标题
+              {lang === 'en' ? 'Title' : lang === 'eo' ? 'Titolo' : '返回标题'}
             </button>
           </div>
         </div>

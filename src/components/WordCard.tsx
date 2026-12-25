@@ -1,6 +1,9 @@
 import { useState, type AnimationEvent, type CSSProperties } from 'react';
 import type { CardEnhancement, CardInstance, ScoreTone } from '@/types/game';
-import { getWord, THEME_ZH } from '@/data/vocab';
+import { getWord } from '@/data/vocab';
+import { getWordMeaning } from '@/data/vocabI18n';
+import { posLabel, themeLabel } from '@/i18n/strings';
+import { useGameStore } from '@/engine/runStore';
 import { SUITS, labelParts } from '@/engine/morphology';
 import { cardChips } from '@/engine/scoring';
 import { PixelIcon } from './PixelIcon';
@@ -37,19 +40,22 @@ export interface WordCardProps {
   onHoverChange?: (hovering: boolean) => void;
 }
 
-const EDITION_LABEL = {
-  base: '',
-  foil: '闪箔 +50',
-  holo: '全息 +10',
-  polychrome: '多彩 ×1.5',
+const EDITION_LABEL: Record<'zh' | 'en' | 'eo', Record<'base' | 'foil' | 'holo' | 'polychrome', string>> = {
+  zh: { base: '', foil: '闪箔 +50', holo: '全息 +10', polychrome: '多彩 ×1.5' },
+  en: { base: '', foil: 'Foil +50', holo: 'Holo +10', polychrome: 'Poly ×1.5' },
+  eo: { base: '', foil: 'Folio +50', holo: 'Holo +10', polychrome: 'Poli ×1.5' },
 };
 
-const ENHANCEMENT_LABEL: Record<CardEnhancement, string> = {
-  none: '',
-  glass: '◇玻璃',
-  steel: '▣钢铁',
-  gold: '★黄金',
-  lucky: '✦幸运',
+const ENHANCEMENT_LABEL: Record<'zh' | 'en' | 'eo', Record<CardEnhancement, string>> = {
+  zh: { none: '', glass: '◇玻璃', steel: '▣钢铁', gold: '★黄金', lucky: '✦幸运' },
+  en: { none: '', glass: '◇Glass', steel: '▣Steel', gold: '★Gold', lucky: '✦Lucky' },
+  eo: { none: '', glass: '◇Vitro', steel: '▣Ŝtalo', gold: '★Oro', lucky: '✦Ŝanco' },
+};
+
+const SHORT_POS: Record<'zh' | 'en' | 'eo', Record<'noun' | 'adj' | 'verb' | 'adv', string>> = {
+  zh: { noun: '名词', adj: '形容词', verb: '动词', adv: '副词' },
+  en: { noun: 'Noun', adj: 'Adj', verb: 'Verb', adv: 'Adv' },
+  eo: { noun: 'Nom', adj: 'Adj', verb: 'Verb', adv: 'Adv' },
 };
 
 const ENHANCEMENT_TIP: Record<CardEnhancement, string> = {
@@ -83,6 +89,7 @@ export function WordCard({
   lowPower = false,
   onHoverChange,
 }: WordCardProps) {
+  const lang = useGameStore((s) => s.save.settings.lang);
   const word = getWord(card.wordId);
   const suit = SUITS[word.pos];
   const parts = labelParts(word.parts, word.root);
@@ -132,6 +139,10 @@ export function WordCard({
     }
   };
 
+  const footLeft = revealZh ? getWordMeaning(word, lang) : themeLabel(lang, word.theme);
+  const footRight = SHORT_POS[lang][word.pos];
+  const fullPos = posLabel(lang, word.pos);
+
   return (
     <div
       className={[
@@ -175,7 +186,7 @@ export function WordCard({
             onMouseMove={onMouseMove}
             onMouseLeave={onMouseLeave}
             onClick={onClick}
-            title={`${word.eo} (${suit.zh} · ${THEME_ZH[word.theme]}${enh !== 'none' ? ` · ${ENHANCEMENT_TIP[enh]}` : ''})`}
+            title={`${word.eo} (${fullPos} · ${themeLabel(lang, word.theme)}${enh !== 'none' ? ` · ${ENHANCEMENT_TIP[enh]}` : ''})`}
           >
             {popBadge && (
               <div key={popBadge.key} className={`card-pop-badge tone-${popBadge.tone}`}>
@@ -201,12 +212,12 @@ export function WordCard({
 
             {card.edition !== 'base' && (
               <span className={`edition-badge ed-${card.edition}`}>
-                {EDITION_LABEL[card.edition]}
+                {EDITION_LABEL[lang][card.edition]}
               </span>
             )}
 
             {enh !== 'none' && (
-              <span className={`enh-badge enh-b-${enh}`}>{ENHANCEMENT_LABEL[enh]}</span>
+              <span className={`enh-badge enh-b-${enh}`}>{ENHANCEMENT_LABEL[lang][enh]}</span>
             )}
 
             <div className="card-icon-wrap">
@@ -222,8 +233,8 @@ export function WordCard({
             </div>
 
             <div className="card-foot">
-              <span>{revealZh ? word.zh : THEME_ZH[word.theme]}</span>
-              <span>{suit.zh}</span>
+              <span className="card-foot-meaning">{footLeft}</span>
+              <span className="card-foot-pos">{footRight}</span>
             </div>
 
             {hotkey !== undefined && <span className="card-hotkey">{hotkey}</span>}

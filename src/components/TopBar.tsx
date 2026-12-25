@@ -1,7 +1,20 @@
 import { desktop, isTauri } from '@/platform/desktop';
 import { useGameStore } from '@/engine/runStore';
-import { tr } from '@/i18n/strings';
+import { nextLang, tr } from '@/i18n/strings';
+import type { Lang } from '@/types/game';
 import { sfx } from '@/audio/sfx';
+
+const LANG_LABEL: Record<Lang, string> = {
+  zh: '中文',
+  en: 'EN',
+  eo: 'EO',
+};
+
+const LANG_TOAST: Record<Lang, string> = {
+  zh: '界面与词库语言已切换为简体中文',
+  en: 'Language switched to English (EN)',
+  eo: 'Lingvo ŝanĝita al Esperanto (EO)!',
+};
 
 export function TopBar() {
   const alwaysOnTop = useGameStore((s) => s.alwaysOnTop);
@@ -44,15 +57,16 @@ export function TopBar() {
       <div className="topbar-actions">
         <button
           className="top-btn"
+          data-testid="lang-toggle"
           onClick={() => {
-            const next = lang === 'zh' ? 'eo' : 'zh';
+            const next = nextLang(lang);
             updateSettings({ lang: next });
             sfx.click();
-            showToast(next === 'eo' ? 'Lingvo ŝanĝita al Esperanto!' : '界面语言已切换为简体中文');
+            showToast(LANG_TOAST[next]);
           }}
-          title="切换界面语言（简体中文 / Esperanto）"
+          title="切换语言：中文 → EN → EO"
         >
-          {lang === 'zh' ? '中文/EO' : 'EO/中文'}
+          ⇄ {LANG_LABEL[lang]}
         </button>
         <button
           className={`top-btn ${!bgmMuted ? 'active' : ''}`}
@@ -91,7 +105,7 @@ export function TopBar() {
           </>
         ) : (
           <a
-            className="top-btn"
+            className="top-btn top-btn-desktop-dl"
             href="https://github.com/Asayarr/VortLudo/releases/latest"
             target="_blank"
             rel="noreferrer"

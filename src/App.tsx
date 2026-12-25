@@ -12,9 +12,13 @@ import { ShopView } from './components/ShopView';
 import { BlindSelectView } from './components/BlindSelectView';
 import { VortaroModal } from './components/VortaroModal';
 import { HelpModal, RoundOverlays, SettingsModal } from './components/Modals';
+import { TrophyModal } from './components/TrophyModal';
+import { ShareCardModal } from './components/ShareCardModal';
 import { BoosterPackModal } from './components/BoosterPackModal';
 import { DeckModal } from './components/DeckModal';
 import { TutorialBanner } from './components/TutorialBanner';
+import { ACHIEVEMENT_BY_ID } from './data/achievements';
+import { ZAMENHOF_SKIN_BY_ID } from './data/zamenhofSkins';
 import { useGameStore } from './engine/runStore';
 import { isTutorialHighlightedCard } from './engine/tutorial';
 import { tr } from './i18n/strings';
@@ -35,6 +39,8 @@ export function App() {
   const sortMode = useGameStore((s) => s.sortMode);
   const tutorialStep = useGameStore((s) => s.tutorialStep);
   const toast = useGameStore((s) => s.toast);
+  const achievementToast = useGameStore((s) => s.achievementToast);
+  const dismissAchievementToast = useGameStore((s) => s.dismissAchievementToast);
 
   const toggleSelect = useGameStore((s) => s.toggleSelect);
   const clearSelection = useGameStore((s) => s.clearSelection);
@@ -375,9 +381,39 @@ export function App() {
                       </>
                     ) : (
                       <div style={{ textAlign: 'center', color: 'rgba(244,239,226,0.72)', fontSize: 14 }}>
-                        {selected.length === 0
-                          ? `点击下方 1~${blind.boss === 'silento' ? 3 : 4} 张词卡（或按数字键 1-${Math.max(1, bottomCards.length)}）组成牌型，再点「出牌作答」`
-                          : `已选 ${selected.length} 张牌 · 按 Space 出牌答题，或按 D 弃牌换新`}
+                        {selected.length === 0 ? (
+                          settings.lang === 'en' ? (
+                            <>
+                              Pick 1–{blind.boss === 'silento' ? 3 : 4} cards below
+                              <span className="desktop-only-hint">
+                                {' '}(or keys 1–{Math.max(1, bottomCards.length)})
+                              </span>
+                              , then click Play Hand
+                            </>
+                          ) : settings.lang === 'eo' ? (
+                            <>
+                              Elektu 1–{blind.boss === 'silento' ? 3 : 4} kartojn sube
+                              <span className="desktop-only-hint">
+                                {' '}(aŭ klavojn 1–{Math.max(1, bottomCards.length)})
+                              </span>
+                              , poste premu Ludi
+                            </>
+                          ) : (
+                            <>
+                              点击下方 1~{blind.boss === 'silento' ? 3 : 4} 张词卡
+                              <span className="desktop-only-hint">
+                                （或按数字键 1-{Math.max(1, bottomCards.length)}）
+                              </span>
+                              组成牌型，再点「出牌作答」
+                            </>
+                          )
+                        ) : settings.lang === 'en' ? (
+                          `${selected.length} selected · Play Hand or Discard`
+                        ) : settings.lang === 'eo' ? (
+                          `${selected.length} elektitaj · Ludi aŭ Forĵeti`
+                        ) : (
+                          `已选 ${selected.length} 张牌 · 按 Space 出牌答题，或按 D 弃牌换新`
+                        )}
                       </div>
                     )}
                   </section>
@@ -497,7 +533,46 @@ export function App() {
       <VortaroModal />
       <HelpModal />
       <SettingsModal />
+      <TrophyModal />
       <RoundOverlays />
+      <ShareCardModal />
+
+      {achievementToast && (() => {
+        const ach = ACHIEVEMENT_BY_ID[achievementToast];
+        if (!ach) return null;
+        const lang = settings.lang;
+        const title = lang === 'en' ? ach.en : lang === 'eo' ? ach.eo : ach.zh;
+        const desc = lang === 'en' ? ach.descEn : lang === 'eo' ? ach.descEo : ach.descZh;
+        const rewardSkin = ach.unlocksSkin ? ZAMENHOF_SKIN_BY_ID[ach.unlocksSkin] : null;
+        const skinTitle = rewardSkin
+          ? lang === 'en'
+            ? rewardSkin.en
+            : lang === 'eo'
+              ? rewardSkin.eo
+              : rewardSkin.zh
+          : null;
+        return (
+          <div
+            className="ach-toast"
+            data-testid="ach-toast"
+            role="status"
+            onClick={dismissAchievementToast}
+            title="点击关闭通知"
+          >
+            <div className="ach-toast-glyph" style={{ color: ach.accent, borderColor: ach.accent }}>
+              {ach.glyph}
+            </div>
+            <div className="ach-toast-body">
+              <div className="ach-toast-kicker">★ {tr(lang, 'newAchievement')}</div>
+              <div className="ach-toast-title">{title}</div>
+              <div className="ach-toast-desc">
+                {desc}
+                {skinTitle && <span className="ach-toast-skin"> · ♛ {skinTitle}</span>}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {toast && <div className="toast">{toast}</div>}
     </>

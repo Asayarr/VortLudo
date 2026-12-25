@@ -14,7 +14,8 @@ export function BoosterPackModal() {
   const jokersCount = useGameStore((s) => s.jokers.length);
   const deckId = useGameStore((s) => s.deckId);
   const vouchers = useGameStore((s) => s.vouchers);
-  const maxJokers = getMaxJokers(deckId, vouchers);
+  const challengeId = useGameStore((s) => s.challengeId);
+  const maxJokers = getMaxJokers(deckId, vouchers, challengeId);
   const lowPower = useGameStore((s) => s.save.settings.lowPower);
   const pickPackWord = useGameStore((s) => s.pickPackWord);
   const pickPackJoker = useGameStore((s) => s.pickPackJoker);

@@ -23,6 +23,8 @@ export interface WordEntry {
   root: string;
   pos: PartOfSpeech;
   zh: string;
+  en?: string;
+  eoDef?: string;
   exEo: string;
   exZh: string;
   icon: string;
@@ -270,7 +272,141 @@ export interface SkipTagDef {
   desc: string;
 }
 
-export type Lang = 'zh' | 'eo';
+export type Lang = 'zh' | 'en' | 'eo';
+
+/** 24 项可解锁成就 */
+export type AchievementId =
+  | 'first-blood'
+  | 'first-win'
+  | 'ora-champ'
+  | 'deck-collector'
+  | 'all-decks'
+  | 'radika4-boom'
+  | 'antonym-master'
+  | 'big-hand-1k'
+  | 'big-hand-5k'
+  | 'big-hand-20k'
+  | 'rich-50'
+  | 'streak-10'
+  | 'glass-shatter'
+  | 'pack-addict'
+  | 'voucher-hoarder'
+  | 'joker-half'
+  | 'joker-all'
+  | 'words-50'
+  | 'words-200'
+  | 'corr-half'
+  | 'corr-all'
+  | 'ks-spirit'
+  | 'challenge-1'
+  | 'challenge-5';
+
+export type AchievementCategory = 'run' | 'combo' | 'study' | 'challenge';
+
+/** 8 款可解锁 Q 版像素柴门霍夫皮肤 */
+export type ZamenhofSkinId =
+  | 'classic'
+  | 'ks-vest'
+  | 'shades'
+  | 'detective'
+  | 'astronaut'
+  | 'wizard'
+  | 'crown'
+  | 'cyber';
+
+export interface AchievementDef {
+  id: AchievementId;
+  glyph: string;
+  category: AchievementCategory;
+  zh: string;
+  en: string;
+  eo: string;
+  descZh: string;
+  descEn: string;
+  descEo: string;
+  accent: string;
+  unlocksSkin?: ZamenhofSkinId;
+}
+
+export interface ZamenhofSkinDef {
+  id: ZamenhofSkinId;
+  zh: string;
+  en: string;
+  eo: string;
+  descZh: string;
+  descEn: string;
+  descEo: string;
+  accent: string;
+  unlockBy?: AchievementId[];
+}
+
+/** 10 关 Balatro 风格预设硬核挑战 (Defioj) */
+export type ChallengeId =
+  | 'vitra-kanono'
+  | 'sen-jokero'
+  | 'mal-mondo'
+  | 'rigida-turo'
+  | 'ora-bankisto'
+  | 'afiksa-fabriko'
+  | 'kvar-vortoj'
+  | 'ks-maratono'
+  | 'rapida-fulmo'
+  | 'boss-ganto';
+
+export interface ChallengeRules {
+  startMoney?: number;
+  baseHands?: number;
+  baseDiscards?: number;
+  handSize?: number;
+  maxJokers?: number;
+  targetMult?: number;
+  noShopJokers?: boolean;
+  noBlindReward?: boolean;
+  rerollDelta?: number;
+  quizTimeLimitMs?: number;
+  forcedBossOrder?: BossId[];
+}
+
+export interface ChallengeDef {
+  id: ChallengeId;
+  glyph: string;
+  eo: string;
+  zh: string;
+  en: string;
+  taglineZh: string;
+  taglineEn: string;
+  taglineEo: string;
+  descZh: string;
+  descEn: string;
+  descEo: string;
+  accent: string;
+  difficulty: 1 | 2 | 3;
+  startingJokers: JokerId[];
+  startingConsumables: ConsumableId[];
+  startingVouchers: VoucherId[];
+  rules: ChallengeRules;
+}
+
+export interface RunShareData {
+  outcome: 'victory' | 'gameover' | 'endless';
+  ante: number;
+  blindName: string;
+  score: number;
+  target: number;
+  bestHand: number;
+  answered: number;
+  correct: number;
+  money: number;
+  deckSize: number;
+  deckId: StarterDeckId;
+  stakeId: StakeId;
+  challengeId: ChallengeId | null;
+  jokers: JokerId[];
+  vouchers: VoucherId[];
+  skinId: ZamenhofSkinId;
+  lang: Lang;
+  dateStr: string;
+}
 
 export type QuizMode = 'eo2zh' | 'zh2eo' | 'affix' | 'tf';
 
@@ -327,4 +463,10 @@ export interface SaveData {
   deckClears: Partial<Record<StarterDeckId, StakeId[]>>;
   /** 历史曾购买过的永久优惠券 */
   seenVouchers: VoucherId[];
+  /** 已解锁的成就 ID 列表 */
+  achievements: AchievementId[];
+  /** 当前装备的柴门霍夫像素皮肤 */
+  zamenhofSkin: ZamenhofSkinId;
+  /** 已通关的硬核挑战 ID 列表 */
+  challengeClears: ChallengeId[];
 }

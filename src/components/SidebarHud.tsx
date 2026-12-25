@@ -6,6 +6,7 @@ import { getLeveledRank } from '@/data/planets';
 import { getWord } from '@/data/vocab';
 import { DECK_BY_ID } from '@/data/decks';
 import { STAKE_BY_ID } from '@/data/stakes';
+import { CHALLENGE_BY_ID } from '@/data/challenges';
 import { tr } from '@/i18n/strings';
 import { useRollingNumber } from '@/motion/useRollingNumber';
 import { ZamenhofCompanion } from './ZamenhofCompanion';
@@ -30,10 +31,12 @@ export function SidebarHud() {
   const goTitle = useGameStore((s) => s.goTitle);
   const deckId = useGameStore((s) => s.deckId);
   const stakeId = useGameStore((s) => s.stakeId);
+  const challengeId = useGameStore((s) => s.challengeId);
   const vouchers = useGameStore((s) => s.vouchers);
   const tutorialStep = useGameStore((s) => s.tutorialStep);
   const deckDef = DECK_BY_ID[deckId];
   const stakeDef = STAKE_BY_ID[stakeId];
+  const challengeDef = challengeId ? CHALLENGE_BY_ID[challengeId] : null;
 
   const selectedWords = hand.filter((c) => selected.includes(c.uid)).map((c) => getWord(c.wordId));
   const rawPreview = evaluateHand(selectedWords);
@@ -49,22 +52,32 @@ export function SidebarHud() {
 
   const rankTitle = playback
     ? playback.result.rank
-      ? playback.result.rank.zh
-      : '未得分'
+      ? lang === 'zh'
+        ? playback.result.rank.zh
+        : playback.result.rank.name
+      : lang === 'en'
+        ? 'No Score'
+        : lang === 'eo'
+          ? 'Neniuj poentoj'
+          : '未得分'
     : previewRank
-      ? `${lang === 'eo' ? previewRank.name : previewRank.zh}`
-      : lang === 'eo'
-        ? 'Elektu 1-4 kartojn'
-        : '请选择 1-4 张词卡';
+      ? `${lang === 'zh' ? previewRank.zh : previewRank.name}`
+      : lang === 'en'
+        ? 'Pick 1-4 cards'
+        : lang === 'eo'
+          ? 'Elektu 1-4 kartojn'
+          : '请选择 1-4 张词卡';
   const rankSub = playback
     ? playback.result.rank
       ? playback.result.rank.name
       : ''
     : previewRank
       ? `${previewRank.name} · Lv.${activeLevel}`
-      : lang === 'eo'
-        ? 'Respondu por poentoj'
-        : '答对词义即可结算';
+      : lang === 'en'
+        ? 'Answer to score'
+        : lang === 'eo'
+          ? 'Respondu por poentoj'
+          : '答对词义即可结算';
 
   const pct = Math.min(100, Math.max(0, (score / Math.max(1, blind.target)) * 100));
   const liveProd = Math.floor(displayChips * displayMult);
@@ -118,17 +131,40 @@ export function SidebarHud() {
     prevMoneyRef.current = money;
   }, [money]);
 
-  return (
-    <aside className="px-panel sidebar">
-      <ZamenhofCompanion compact />
+  const challengeLabel = challengeDef
+    ? lang === 'en'
+      ? challengeDef.en
+      : lang === 'eo'
+        ? challengeDef.eo
+        : challengeDef.zh
+    : null;
 
-      {tutorialStep === null && deckDef && stakeDef && (
+  return (
+    <aside className="px-panel sidebar mobile-hud-compact">
+      <div className="sidebar-zamenhof">
+        <ZamenhofCompanion compact />
+      </div>
+
+      {tutorialStep === null && (challengeDef || (deckDef && stakeDef)) && (
         <div className="run-badge-row">
-          <span style={{ color: deckDef.accent }}>{deckDef.glyph}</span>
-          <span>{deckDef.zh}</span>
-          <span className="stake-dot" style={{ background: stakeDef.color, borderColor: stakeDef.ringColor }} />
-          <span>{stakeDef.zh}</span>
-          {vouchers.length > 0 && <span className="voucher-count-pill">券×{vouchers.length}</span>}
+          {challengeDef ? (
+            <>
+              <span style={{ color: challengeDef.accent, fontWeight: 800 }}>†</span>
+              <span style={{ color: challengeDef.accent, fontWeight: 800 }}>{challengeLabel}</span>
+            </>
+          ) : (
+            <>
+              <span style={{ color: deckDef.accent }}>{deckDef.glyph}</span>
+              <span>{lang === 'zh' ? deckDef.zh : deckDef.eo}</span>
+              <span className="stake-dot" style={{ background: stakeDef.color, borderColor: stakeDef.ringColor }} />
+              <span>{lang === 'zh' ? stakeDef.zh : stakeDef.eo}</span>
+            </>
+          )}
+          {vouchers.length > 0 && (
+            <span className="voucher-count-pill">
+              {lang === 'en' ? 'V' : lang === 'eo' ? 'K' : '券'}×{vouchers.length}
+            </span>
+          )}
         </div>
       )}
 
@@ -136,8 +172,20 @@ export function SidebarHud() {
         <div className="blind-tag">
           ANTE {ante > MAX_ANTE ? `${ante} (∞)` : `${ante}/${MAX_ANTE}`} · ROUND {blindIndex + 1}/3
         </div>
-        <div className="blind-title">{lang === 'eo' ? blind.name : blind.zh}</div>
-        <div style={{ fontSize: 11, color: '#b4bec7' }}>{lang === 'eo' ? blind.zh : blind.name}</div>
+        <div className="blind-title">
+          {lang === 'zh'
+            ? blind.zh
+            : lang === 'en'
+              ? blind.kind === 'small'
+                ? 'Small Blind'
+                : blind.kind === 'big'
+                  ? 'Big Blind'
+                  : blind.name
+              : blind.name}
+        </div>
+        <div className="blind-sub-label" style={{ fontSize: 11, color: '#b4bec7' }}>
+          {lang === 'zh' ? blind.name : blind.kind === 'boss' ? 'Boss Blind' : blind.name}
+        </div>
         {blind.boss && <div className="blind-boss-desc">Boss：{BOSSES[blind.boss].desc}</div>}
       </div>
 

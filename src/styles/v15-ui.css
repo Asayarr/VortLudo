@@ -1,0 +1,615 @@
+/* ==========================================================================
+ * VortLudo v1.5.0 — Achievements, Zamenhof Wardrobe, Challenges & Share Card
+ * Loaded after balatro-motion.css in main.tsx; zero desktop regression
+ * ========================================================================== */
+
+/* WordCard trilingual meaning safety so long EN/EO meanings stay on 1 line */
+.card-foot-meaning {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 68%;
+}
+
+.card-foot-pos {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* Guarantee ShareCardModal always floats cleanly above Victory / GameOver overlays */
+.share-card-backdrop {
+  z-index: 120;
+}
+
+/* ---------- RunSetupModal dual-mode switcher & 10 Challenges grid ---------- */
+.setup-mode-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 2px 0;
+}
+
+.setup-mode-tab {
+  font-family: var(--font-px);
+  font-size: 13px;
+  font-weight: 800;
+  color: #b4bec7;
+  background: #10161c;
+  border: 2px solid #354656;
+  border-radius: 5px;
+  padding: 5px 10px;
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.setup-mode-tab:hover {
+  background: #1a242e;
+  color: #f4efe2;
+}
+
+.setup-mode-tab.active {
+  background: #1f3328;
+  border-color: #38c26d;
+  color: #f4efe2;
+  box-shadow: inset 0 0 0 1px rgba(56, 194, 109, 0.35);
+}
+
+.setup-mode-tab.active.challenge-tab {
+  background: #332613;
+  border-color: #f5b935;
+  color: #ffe8a3;
+  box-shadow: inset 0 0 0 1px rgba(245, 185, 53, 0.35);
+}
+
+.challenge-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+  max-height: 410px;
+  padding: 2px 4px 4px 2px;
+}
+
+.challenge-card-btn {
+  text-align: left;
+  font: inherit;
+  color: #e8eef4;
+  background: #1c252f;
+  border: 2px solid #3b4d5e;
+  border-radius: 6px;
+  padding: 8px 10px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  box-shadow: 0 3px 0 #0c1218;
+  transition: transform 110ms ease-out, background 110ms ease, border-color 110ms ease;
+}
+
+.challenge-card-btn:hover {
+  transform: translateY(-2px);
+  background: #23303d;
+}
+
+.challenge-card-btn.active {
+  background: #2e2515;
+  outline: 3px solid #f5b935;
+  outline-offset: -1px;
+}
+
+.challenge-card-btn.cleared {
+  box-shadow: inset 0 0 0 1px rgba(56, 194, 109, 0.4), 0 3px 0 #0c1218;
+}
+
+.challenge-card-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.challenge-card-glyph {
+  font-size: 16px;
+  font-weight: 800;
+  min-width: 30px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(11, 16, 22, 0.82);
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+
+.challenge-card-titles {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.challenge-card-name {
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.challenge-card-tag {
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.challenge-card-meta {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.challenge-stars {
+  font-size: 11px;
+  color: #f5b935;
+  letter-spacing: 1px;
+}
+
+.challenge-clear-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  background: #1c5c36;
+  border: 1px solid #38c26d;
+  color: #baffd0;
+  font-size: 11px;
+  font-weight: 900;
+}
+
+.challenge-card-desc {
+  font-size: 11px;
+  color: #cbd5df;
+  line-height: 1.35;
+}
+
+.challenge-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: auto;
+}
+
+.challenge-pill {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #10171f;
+  border: 1px solid #3b4c5e;
+  color: #dbe6f0;
+}
+
+.challenge-clear-stamp {
+  border-color: #38c26d !important;
+  color: #7ef2a6 !important;
+  background: rgba(56, 194, 109, 0.14) !important;
+}
+
+/* ---------- ShopView empty / challenge rule notice ---------- */
+.shop-empty-rule-box {
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 6px;
+  background: rgba(16, 22, 28, 0.85);
+  border: 2px dashed #485b6d;
+  color: #b4bec7;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.shop-empty-rule-box.challenge-lock {
+  border-color: #f5b935;
+  color: #ffe394;
+  background: rgba(54, 38, 14, 0.52);
+  font-weight: 700;
+}
+
+/* ---------- TrophyModal (Achievements Wall + Zamenhof Wardrobe) ---------- */
+.trophy-modal-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: calc(100vh - 70px);
+  overflow: hidden;
+  padding: 14px 18px;
+}
+
+.trophy-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.trophy-title {
+  font-size: 21px;
+  font-weight: 800;
+  color: #f5b935;
+}
+
+.trophy-sub {
+  font-size: 12px;
+  color: #b4bec7;
+}
+
+.trophy-head-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.trophy-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.trophy-progress-bar-wrap {
+  background: #10161c;
+  border: 2px solid #354656;
+  border-radius: 7px;
+  padding: 8px 12px;
+}
+
+.trophy-progress-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  color: #d7e2ec;
+  margin-bottom: 6px;
+}
+
+.trophy-progress-track {
+  height: 10px;
+  border-radius: 4px;
+  background: #080c10;
+  border: 2px solid #2a3744;
+  overflow: hidden;
+}
+
+.trophy-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #38c26d, #f5b935);
+  transition: width 260ms ease;
+}
+
+.trophy-cat-row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ach-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.ach-card {
+  display: flex;
+  gap: 9px;
+  align-items: flex-start;
+  padding: 9px 10px;
+  border-radius: 7px;
+  background: #141c24;
+  border: 2px solid #303f4d;
+  transition: transform 110ms ease, border-color 110ms ease;
+}
+
+.ach-card.unlocked {
+  background: linear-gradient(160deg, #212e24 0%, #141c1a 100%);
+  border-color: #f5b935;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.45), inset 0 0 12px rgba(245, 185, 53, 0.08);
+}
+
+.ach-card.locked {
+  opacity: 0.56;
+  filter: grayscale(0.55);
+}
+
+.ach-glyph {
+  width: 36px;
+  height: 36px;
+  border-radius: 6px;
+  background: #0d1318;
+  border: 2px solid #354656;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+.ach-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.ach-head-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.ach-name {
+  font-size: 13px;
+  font-weight: 800;
+  color: #f4efe2;
+}
+
+.ach-status {
+  font-size: 10px;
+  font-weight: 700;
+  color: #8c9ba8;
+  flex-shrink: 0;
+}
+
+.ach-status.on {
+  color: #6df29c;
+}
+
+.ach-desc {
+  font-size: 11px;
+  color: #c2cfd9;
+  line-height: 1.35;
+}
+
+.ach-skin-pill {
+  align-self: flex-start;
+  margin-top: 2px;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(11, 16, 22, 0.78);
+  border: 1px solid currentColor;
+}
+
+/* Zamenhof Wardrobe Grid */
+.skin-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.skin-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+  padding: 11px 10px;
+  border-radius: 8px;
+  background: #141c24;
+  border: 2px solid #31404e;
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.42);
+}
+
+.skin-card.equipped {
+  background: linear-gradient(170deg, #2d2614 0%, #171d18 100%);
+  border-color: #f5b935;
+  box-shadow: 0 0 16px rgba(245, 185, 53, 0.25), 0 4px 0 rgba(0, 0, 0, 0.45);
+}
+
+.skin-card.locked {
+  opacity: 0.62;
+}
+
+.skin-preview-box {
+  width: 78px;
+  height: 78px;
+  border-radius: 8px;
+  background: radial-gradient(circle at 50% 35%, #234d39, #101c17);
+  border: 2px solid #38c26d;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: inset 0 0 0 2px #0b1014;
+}
+
+.skin-name {
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.skin-desc {
+  font-size: 11px;
+  color: #c2cfd9;
+  line-height: 1.35;
+  flex: 1;
+}
+
+.skin-equip-btn {
+  width: 100%;
+  margin-top: 2px;
+}
+
+.skin-lock-req {
+  width: 100%;
+  padding: 5px 6px;
+  border-radius: 5px;
+  background: #0d1318;
+  border: 1px dashed #435566;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.skin-lock-tag {
+  font-size: 10px;
+  font-weight: 800;
+  color: #f5b935;
+}
+
+.skin-lock-list {
+  font-size: 10px;
+  color: #9eb0c0;
+  line-height: 1.3;
+}
+
+/* ---------- ShareCardModal ---------- */
+.share-card-modal-box {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 840px;
+}
+
+.share-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.share-card-title {
+  font-size: 21px;
+  font-weight: 800;
+  color: #f5b935;
+}
+
+.share-card-sub {
+  font-size: 12px;
+  color: #b4bec7;
+}
+
+.share-card-stage {
+  background: #0a0f14;
+  border: 3px solid #364859;
+  border-radius: 8px;
+  padding: 8px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.share-card-canvas {
+  width: 100%;
+  max-width: 780px;
+  height: auto;
+  aspect-ratio: 800 / 460;
+  display: block;
+  border-radius: 5px;
+  image-rendering: pixelated;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+}
+
+.share-card-status {
+  text-align: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: #7ef2a6;
+}
+
+.share-card-actions {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+/* ---------- Floating Golden Achievement Unlock Toast ---------- */
+.ach-toast {
+  position: fixed;
+  top: 44px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 88;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 9px 14px;
+  min-width: 280px;
+  max-width: min(460px, 92vw);
+  border-radius: 8px;
+  background: linear-gradient(135deg, rgba(46, 36, 12, 0.97), rgba(19, 31, 26, 0.97));
+  border: 3px solid #f5b935;
+  outline: 2px solid #0b0f13;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.65), 0 0 22px rgba(245, 185, 53, 0.4);
+  cursor: pointer;
+  animation: achToastDrop 320ms cubic-bezier(0.18, 1.28, 0.34, 1) both;
+}
+
+.ach-toast-glyph {
+  width: 40px;
+  height: 40px;
+  border-radius: 6px;
+  background: #10161c;
+  border: 2px solid #f5b935;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 20px;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+.ach-toast-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.ach-toast-kicker {
+  font-size: 10px;
+  font-weight: 800;
+  color: #f5b935;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+}
+
+.ach-toast-title {
+  font-size: 15px;
+  font-weight: 800;
+  color: #fffaf0;
+  line-height: 1.25;
+}
+
+.ach-toast-desc {
+  font-size: 11px;
+  color: #d7e2ec;
+  line-height: 1.3;
+}
+
+.ach-toast-skin {
+  color: #7ef2a6;
+  font-weight: 700;
+}
+
+@keyframes achToastDrop {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -22px) scale(0.9);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+
+[data-low-power="true"] .ach-toast {
+  animation: none !important;
+}

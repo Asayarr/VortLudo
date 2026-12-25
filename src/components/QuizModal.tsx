@@ -2,20 +2,79 @@ import { useEffect, useRef } from 'react';
 import { emitFx } from '@/motion/fxBus';
 import { useGameStore } from '@/engine/runStore';
 import { getWord } from '@/data/vocab';
+import { getWordMeaning } from '@/data/vocabI18n';
+import { posLabel, tr } from '@/i18n/strings';
 import { SUITS, labelParts } from '@/engine/morphology';
 import { analyzePhonetics } from '@/engine/phonetics';
 import { speakEsperanto } from '@/audio/eoSpeech';
+import type { Lang, QuizMode } from '@/types/game';
 import { PixelIcon } from './PixelIcon';
 
-const MODE_BADGE = {
-  eo2zh: '世 → 中四选一',
-  zh2eo: '中 → 世四选一',
-  affix: '构词拼装挑战',
-  tf: '真假快判 (1真 / 2假)',
+const MODE_BADGE: Record<Lang, Record<QuizMode, string>> = {
+  zh: {
+    eo2zh: '世 → 中四选一',
+    zh2eo: '中 → 世四选一',
+    affix: '构词拼装挑战',
+    tf: '真假快判 (1真 / 2假)',
+  },
+  en: {
+    eo2zh: 'EO → EN',
+    zh2eo: 'EN → EO',
+    affix: 'Affix Forge',
+    tf: 'True / False (1 / 2)',
+  },
+  eo: {
+    eo2zh: 'Vorto → Difino',
+    zh2eo: 'Difino → Vorto',
+    affix: 'Afiksa Konstruo',
+    tf: 'Vera / Malvera (1 / 2)',
+  },
+};
+
+const QUIZ_COPY: Record<
+  Lang,
+  {
+    headerPrefix: string;
+    cardUnit: string;
+    correct: string;
+    wrongPrefix: string;
+    morphLabel: string;
+    exLabel: string;
+    silentLock: string;
+  }
+> = {
+  zh: {
+    headerPrefix: '出牌校验 · 第',
+    cardUnit: '张',
+    correct: '答对了！(Bonege!)',
+    wrongPrefix: '答错了 · 正确：',
+    morphLabel: '构词：',
+    exLabel: '例句：',
+    silentLock: '[无声考官封锁朗读与例句]',
+  },
+  en: {
+    headerPrefix: 'Card Check ·',
+    cardUnit: '',
+    correct: 'Correct! (Bonege!)',
+    wrongPrefix: 'Missed · Answer: ',
+    morphLabel: 'Parts: ',
+    exLabel: 'Ex: ',
+    silentLock: '[Silento muted audio & example]',
+  },
+  eo: {
+    headerPrefix: 'Karta Kontrolo ·',
+    cardUnit: '',
+    correct: 'Ĝuste! (Bonege!)',
+    wrongPrefix: 'Malĝuste · Ĝusta: ',
+    morphLabel: 'Partoj: ',
+    exLabel: 'Ekz: ',
+    silentLock: '[Silento blokis voĉon kaj ekzemplon]',
+  },
 };
 
 export function QuizModal() {
   const quiz = useGameStore((s) => s.quiz);
+  const lang = useGameStore((s) => s.save.settings.lang);
   const autoSpeak = useGameStore((s) => s.save.settings.autoSpeak);
   const answerQuiz = useGameStore((s) => s.answerQuiz);
   const advanceQuiz = useGameStore((s) => s.advanceQuiz);
@@ -111,17 +170,23 @@ export function QuizModal() {
   const parts = labelParts(word.parts, word.root);
   const phon = analyzePhonetics(word.eo);
   const canSpeakNow = q.mode === 'eo2zh' || q.mode === 'tf' || !!quiz.feedback;
+  const copy = QUIZ_COPY[lang];
+  const meaning = getWordMeaning(word, lang);
 
   return (
     <div className="modal-backdrop modal-backdrop-enter">
       <div className="px-panel modal-box modal-box-enter">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12, color: '#b4bec7' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12, color: '#b4bec7', gap: 6, flexWrap: 'wrap' }}>
           <span>
-            出牌校验 · 第 <span className="num">{quiz.index + 1}/{quiz.questions.length}</span> 张 ·{' '}
-            <strong style={{ color: '#f5b935' }}>{MODE_BADGE[q.mode]}</strong>
+            {copy.headerPrefix}{' '}
+            <span className="num">
+              {quiz.index + 1}/{quiz.questions.length}
+            </span>{' '}
+            {copy.cardUnit} ·{' '}
+            <strong style={{ color: '#f5b935' }}>{MODE_BADGE[lang][q.mode]}</strong>
           </span>
           <span style={{ color: suit.color }}>
-            {suit.symbol} {suit.zh} ({suit.ending})
+            {posLabel(lang, word.pos)}
           </span>
         </div>
 
@@ -143,7 +208,7 @@ export function QuizModal() {
 
         <div className="quiz-prompt">{q.prompt}</div>
 
-        <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 10, fontSize: 12, color: '#b4bec7' }}>
+        <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 10, fontSize: 12, color: '#b4bec7', flexWrap: 'wrap' }}>
           <span>{q.subPrompt}</span>
           {canSpeakNow && !q.silent && (
             <button
@@ -151,7 +216,7 @@ export function QuizModal() {
               onClick={() => void speakEsperanto(word.eo)}
               title="重听世界语离线合成发音 (R)"
             >
-              读音 (R)
+              {tr(lang, 'speak')} (R)
             </button>
           )}
         </div>
@@ -182,16 +247,22 @@ export function QuizModal() {
               border: `2px solid ${quiz.feedback.correct ? '#38c26d' : '#ff4542'}`,
             }}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <div style={{ fontWeight: 700, fontSize: 15 }}>
-                {quiz.feedback.correct ? '答对了！(Bonege!)' : `答错了 · 正确：${word.eo} = ${word.zh}`}
+                {quiz.feedback.correct
+                  ? copy.correct
+                  : `${copy.wrongPrefix}${word.eo} = ${meaning}`}
               </div>
               <span style={{ fontSize: 12, color: '#9ee7ff' }}>
                 {phon.display} · {phon.ipa}
               </span>
             </div>
             <div style={{ fontSize: 12, color: '#d7e0e8', marginTop: 4 }}>
-              构词：{parts.map((p) => p.text).join(' + ')}　|　{q.silent ? '[无声考官封锁朗读与例句]' : `例句：${word.exEo}（${word.exZh}）`}
+              {copy.morphLabel}
+              {parts.map((p) => p.text).join(' + ')}　|　
+              {q.silent
+                ? copy.silentLock
+                : `${copy.exLabel}${word.exEo}${lang === 'zh' ? `（${word.exZh}）` : ''}`}
             </div>
           </div>
         )}

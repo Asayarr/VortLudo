@@ -4,6 +4,7 @@ import { VOUCHER_BY_ID } from '@/data/vouchers';
 import { CONSUMABLE_BY_ID, MAX_CONSUMABLES } from '@/data/consumables';
 import { PLANET_BY_RANK } from '@/data/planets';
 import { BOOSTER_PACK_BY_ID } from '@/data/packs';
+import { CHALLENGE_BY_ID } from '@/data/challenges';
 import { getEffectiveShopPrice, getMaxJokers, useGameStore } from '@/engine/runStore';
 import { tr } from '@/i18n/strings';
 import { emitFx } from '@/motion/fxBus';
@@ -24,8 +25,11 @@ export function ShopView() {
   const buyVoucher = useGameStore((s) => s.buyVoucher);
   const deckId = useGameStore((s) => s.deckId);
   const stakeId = useGameStore((s) => s.stakeId);
+  const challengeId = useGameStore((s) => s.challengeId);
   const vouchers = useGameStore((s) => s.vouchers);
-  const maxJokers = getMaxJokers(deckId, vouchers);
+  const challengeDef = challengeId ? CHALLENGE_BY_ID[challengeId] : null;
+  const noShopJokers = Boolean(challengeDef?.rules.noShopJokers || challengeDef?.rules.maxJokers === 0);
+  const maxJokers = getMaxJokers(deckId, vouchers, challengeId);
   const priceOf = (base: number, kind: 'joker' | 'planet' | 'pack' | 'consumable' | 'voucher') =>
     getEffectiveShopPrice(base, shop?.halfPrice ?? false, vouchers, stakeId, kind, deckId);
   const rerollShop = useGameStore((s) => s.rerollShop);
@@ -89,7 +93,13 @@ export function ShopView() {
         <div className="shop-section">
           <div style={{ fontWeight: 700, fontSize: 14 }}>词缀小丑（可点顶部 ◀ ▶ 调结算顺序）</div>
           <div className="shop-offers" key={`jokers-${rerollSeq}`}>
-            {shop.jokers.length === 0 && <div style={{ color: '#8b99a6', fontSize: 13 }}>全部小丑已拥有！</div>}
+            {shop.jokers.length === 0 && (
+              <div className={`shop-empty-rule-box ${noShopJokers ? 'challenge-lock' : ''}`}>
+                {noShopJokers
+                  ? `† ${tr(lang, 'noShopJokersHint')}`
+                  : '全部小丑已拥有！'}
+              </div>
+            )}
             {shop.jokers.map((offer, idx) => {
               const def = JOKER_BY_ID[offer.id];
               const cost = priceOf(def.price, 'joker');
