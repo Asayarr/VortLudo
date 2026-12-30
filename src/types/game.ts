@@ -9,6 +9,38 @@ export type CardEdition = 'base' | 'foil' | 'holo' | 'polychrome';
 /** 卡牌材质增强（可与镀层自由叠加） */
 export type CardEnhancement = 'none' | 'glass' | 'steel' | 'gold' | 'lucky';
 
+/** 卡牌蜡封印章（可与镀层、材质自由三层叠加） */
+export type CardSeal = 'none' | 'red' | 'blue' | 'gold' | 'purple';
+
+/** 8 种高风险高回报幽灵秘典卡（Spektraj Kartoj） */
+export type SpectralId =
+  | 'ektoplasmo'
+  | 'hekso'
+  | 'dejavuo'
+  | 'tranco'
+  | 'talismano'
+  | 'mediumo'
+  | 'fantomo'
+  | 'nigra-truo';
+
+export interface SpectralDef {
+  id: SpectralId;
+  glyph: string;
+  eo: string;
+  zh: string;
+  en: string;
+  descZh: string;
+  descEn: string;
+  descEo: string;
+  riskZh: string;
+  riskEn: string;
+  riskEo: string;
+  accent: string;
+  needsSelection: boolean;
+  /** 仅标记为稀有（如黑洞奇点） */
+  rare?: boolean;
+}
+
 /** 6 大词卡主题（卡包） */
 export type Theme = 'kerno' | 'socia' | 'naturo' | 'vivo' | 'penso' | 'afikso';
 
@@ -39,6 +71,7 @@ export interface CardInstance {
   wordId: string;
   edition: CardEdition;
   enhancement?: CardEnhancement;
+  seal?: CardSeal;
 }
 
 export type HandRankId =
@@ -126,7 +159,7 @@ export interface ConsumableDef {
   maxSelect?: number;
 }
 
-export type BoosterPackId = 'vortpako' | 'jokerpako' | 'planedpako' | 'rulajpako';
+export type BoosterPackId = 'vortpako' | 'jokerpako' | 'planedpako' | 'rulajpako' | 'spektrapako';
 
 export interface BoosterPackDef {
   id: BoosterPackId;
@@ -235,7 +268,7 @@ export interface SrsRecord {
 export type ScoreTone = 'chips' | 'mult' | 'xmult' | 'money' | 'bad' | 'neutral';
 
 export interface ScoreStep {
-  kind: 'base' | 'card' | 'edition' | 'enhancement' | 'held' | 'joker' | 'voucher' | 'shatter' | 'fizzle';
+  kind: 'base' | 'card' | 'edition' | 'enhancement' | 'seal' | 'held' | 'joker' | 'voucher' | 'shatter' | 'fizzle';
   source?: 'played' | 'hand' | 'joker' | 'voucher';
   uid?: string;
   jokerId?: JokerId;

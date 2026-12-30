@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import type { ReactElement } from 'react';
 import type { ScoreTone } from '@/types/game';
+import type { FlameLevel } from '@/engine/formatNum';
 import { resolveAnchorPoint, subscribeFx } from '@/motion/fxBus';
 import type { FxEvent } from '@/motion/fxBus';
 
@@ -48,7 +49,7 @@ interface FxRing {
 }
 
 export interface FxCanvasProps {
-  flameLevel: 0 | 1 | 2;
+  flameLevel: FlameLevel;
   lowPower: boolean;
 }
 
@@ -379,47 +380,84 @@ function spawnConfettiParticles(
   return out;
 }
 
-function spawnFlameParticles(rect: DOMRect, flameLevel: 1 | 2, count: number): FxParticle[] {
+export function spawnFlameParticles(rect: DOMRect, flameLevel: 1 | 2 | 3, count: number): FxParticle[] {
+  const total = Math.max(0, Math.min(MAX_FX_PARTICLES, Math.round(count)));
   const out: FxParticle[] = [];
+  const isViolet = flameLevel === 3;
   const isBlue = flameLevel === 2;
-  const tierTag = isBlue ? 'blue' : 'orange';
+  const tierTag: 'orange' | 'blue' | 'violet' = isViolet ? 'violet' : isBlue ? 'blue' : 'orange';
 
-  for (let i = 0; i < count; i++) {
-    // Anchor flames along the top crown and outer side edges of calc-box so center blue/red digits stay 100% crisp!
+  for (let i = 0; i < total; i++) {
+    // Anchor flames strictly along the OUTER perimeter of calc-box so inner digits
+    // (rank title, chips, mult, = total) and the score box above stay 100% razor-crisp!
     const rimRoll = Math.random();
-    const isEmber = Math.random() < 0.22;
+    const isEmber = Math.random() < (isViolet ? 0.3 : 0.22);
     let px: number;
     let py: number;
-    if (rimRoll < 0.72) {
-      px = rect.left + rand(4, Math.max(8, rect.width - 4));
-      py = rect.top + rand(-3, 5);
-    } else if (rimRoll < 0.86) {
-      px = rect.left + rand(-3, 5);
-      py = rect.top + rand(4, Math.max(12, rect.height * 0.75));
+    let sideVxMin = -26;
+    let sideVxMax = 26;
+    if (rimRoll < 0.62) {
+      // Top outer crown: tight blazing halo dancing above calc-box without climbing into target-box
+      px = rect.left + rand(6, Math.max(10, rect.width - 6));
+      py = rect.top - rand(2, 7);
+      sideVxMin = isViolet ? -28 : -22;
+      sideVxMax = isViolet ? 28 : 22;
+    } else if (rimRoll < 0.81) {
+      // Left outer edge: strictly drift outward (negative vx) so zero pixels cover inner text
+      px = rect.left - rand(2, 6);
+      py = rect.top + rand(4, Math.max(12, rect.height * 0.85));
+      sideVxMin = isViolet ? -42 : -30;
+      sideVxMax = -8;
     } else {
-      px = rect.right + rand(-5, 3);
-      py = rect.top + rand(4, Math.max(12, rect.height * 0.75));
+      // Right outer edge: strictly drift outward (positive vx) so zero pixels cover inner text
+      px = rect.right + rand(2, 6);
+      py = rect.top + rand(4, Math.max(12, rect.height * 0.85));
+      sideVxMin = 8;
+      sideVxMax = isViolet ? 42 : 30;
     }
 
-    out.push({
-      x: px,
-      y: py,
-      vx: rand(-26, 26),
-      vy: isEmber ? rand(-185, -105) : rand(isBlue ? -145 : -118, -56),
-      size: isEmber ? 4 : isBlue ? (Math.random() < 0.55 ? 12 : 8) : (Math.random() < 0.55 ? 10 : 8),
-      color: isBlue ? '#ffffff' : '#fff7c4',
-      highlight: tierTag,
-      alpha: 0.96,
-      age: 0,
-      life: isEmber ? rand(0.42, 0.76) : rand(0.32, 0.58),
-      gravity: isEmber ? -45 : -62,
-      drag: 0.965,
-      rot: 0,
-      vrot: 0,
-      shape: 'flame',
-      wobblePhase: rand(0, Math.PI * 2),
-      wobbleFreq: rand(11, 18),
-    });
+    if (isViolet) {
+      const cosmicEmberColor = Math.random() < 0.5 ? '#67f3ff' : '#ffe57a';
+      out.push({
+        x: px,
+        y: py,
+        vx: rand(sideVxMin, sideVxMax),
+        vy: isEmber ? rand(-118, -68) : rand(-92, -44),
+        size: isEmber ? (Math.random() < 0.45 ? 5 : 3) : Math.random() < 0.55 ? 10 : 7,
+        color: isEmber ? cosmicEmberColor : '#ffffff',
+        highlight: tierTag,
+        alpha: 0.94,
+        age: 0,
+        life: isEmber ? rand(0.28, 0.48) : rand(0.22, 0.38),
+        gravity: isEmber ? -28 : -36,
+        drag: 0.955,
+        rot: 0,
+        vrot: 0,
+        shape: 'flame',
+        wobblePhase: rand(0, Math.PI * 2),
+        wobbleFreq: rand(12, 18),
+      });
+    } else {
+      out.push({
+        x: px,
+        y: py,
+        vx: rand(sideVxMin, sideVxMax),
+        vy: isEmber ? rand(-115, -65) : rand(isBlue ? -96 : -84, -42),
+        size: isEmber ? 4 : isBlue ? (Math.random() < 0.55 ? 10 : 7) : (Math.random() < 0.55 ? 9 : 7),
+        color: isBlue ? '#ffffff' : '#fff7c4',
+        highlight: tierTag,
+        alpha: 0.92,
+        age: 0,
+        life: isEmber ? rand(0.26, 0.46) : rand(0.22, 0.38),
+        gravity: isEmber ? -26 : -34,
+        drag: 0.955,
+        rot: 0,
+        vrot: 0,
+        shape: 'flame',
+        wobblePhase: rand(0, Math.PI * 2),
+        wobbleFreq: rand(11, 16),
+      });
+    }
   }
 
   return out;
@@ -502,8 +540,14 @@ export function stepParticles(
   return out;
 }
 
-function getFlameBandColor(progress: number, isBlue: boolean): string {
-  if (isBlue) {
+export function getFlameBandColor(progress: number, tier: 'orange' | 'blue' | 'violet'): string {
+  if (tier === 'violet') {
+    if (progress < 0.2) return '#ffffff';
+    if (progress < 0.45) return '#ff7cf5';
+    if (progress < 0.72) return '#a652ff';
+    return '#4b1db8';
+  }
+  if (tier === 'blue') {
     if (progress < 0.2) return '#ffffff';
     if (progress < 0.42) return '#8cf4ff';
     if (progress < 0.68) return '#3898ff';
@@ -612,8 +656,15 @@ function drawParticle(ctx: CanvasRenderingContext2D, p: FxParticle): void {
       const shrunk = Math.max(2, Math.round((s * (1 - progress * 0.62)) / 2) * 2);
       const gx = Math.round(p.x / 2) * 2;
       const gy = Math.round(p.y / 2) * 2;
-      ctx.fillStyle = getFlameBandColor(progress, p.highlight === 'blue');
+      const tier: 'orange' | 'blue' | 'violet' =
+        p.highlight === 'violet' ? 'violet' : p.highlight === 'blue' ? 'blue' : 'orange';
+      const isCosmicEmber = tier === 'violet' && (p.color === '#67f3ff' || p.color === '#ffe57a');
+      ctx.fillStyle = isCosmicEmber ? p.color : getFlameBandColor(progress, tier);
       ctx.fillRect(gx - Math.floor(shrunk / 2), gy - Math.floor(shrunk / 2), shrunk, shrunk);
+      if (isCosmicEmber && shrunk >= 4) {
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(gx - 1, gy - 1, 2, 2);
+      }
       break;
     }
   }
@@ -639,7 +690,7 @@ function drawPixelRing(ctx: CanvasRenderingContext2D, ring: FxRing): void {
 
 export function FxCanvas({ flameLevel, lowPower }: FxCanvasProps): ReactElement | null {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const flameRef = useRef<0 | 1 | 2>(flameLevel);
+  const flameRef = useRef<FlameLevel>(flameLevel);
   const lowPowerRef = useRef(lowPower);
   const wakeRef = useRef<(() => void) | null>(null);
 
@@ -718,16 +769,16 @@ export function FxCanvas({ flameLevel, lowPower }: FxCanvasProps): ReactElement 
 
       // Spawn continuous pixel flames anchored to [data-fx-id="calc-box"]
       const fl = flameRef.current;
-      if (fl === 1 || fl === 2) {
+      if (fl === 1 || fl === 2 || fl === 3) {
         const calcEl = document.querySelector('[data-fx-id="calc-box"]');
         if (calcEl) {
           const rect = calcEl.getBoundingClientRect();
           if (rect.width > 0 && rect.height > 0) {
-            flameAcc += dt * (fl === 2 ? 145 : 96);
+            flameAcc += dt * (fl === 3 ? 195 : fl === 2 ? 145 : 96);
             const toSpawn = Math.floor(flameAcc);
             if (toSpawn > 0) {
               flameAcc -= toSpawn;
-              appendParticles(spawnFlameParticles(rect, fl, Math.min(toSpawn, 12)));
+              appendParticles(spawnFlameParticles(rect, fl, Math.min(toSpawn, fl === 3 ? 16 : 12)));
             }
           }
         }
@@ -807,6 +858,30 @@ export function FxCanvas({ flameLevel, lowPower }: FxCanvasProps): ReactElement 
       if (isPaused()) return;
       switch (ev.type) {
         case 'burst': {
+          if (ev.selector === '[data-fx-id="calc-box"]' && typeof document !== 'undefined') {
+            const calcEl = document.querySelector('[data-fx-id="calc-box"]');
+            if (calcEl) {
+              const r = calcEl.getBoundingClientRect();
+              const count = Math.min(MAX_FX_PARTICLES, Math.max(8, ev.count ?? 18));
+              const cx = r.left + r.width / 2;
+              const rimBatch = spawnBurstParticles(cx, r.top - 4, ev.tone, count).map((p) => {
+                const edgeRoll = Math.random();
+                if (edgeRoll < 0.56) {
+                  // Top crown flying upward/outward
+                  const rx = r.left + rand(6, Math.max(10, r.width - 6));
+                  return { ...p, x: rx, y: r.top - rand(3, 8), vx: (rx - cx) * 1.1 + rand(-40, 40), vy: -Math.abs(p.vy) * 0.7 - 45 };
+                } else if (edgeRoll < 0.78) {
+                  // Left outer rim flying left
+                  return { ...p, x: r.left - rand(3, 8), y: r.top + rand(6, Math.max(12, r.height - 6)), vx: -Math.abs(p.vx) - 45, vy: rand(-90, 40) };
+                }
+                // Right outer rim flying right
+                return { ...p, x: r.right + rand(3, 8), y: r.top + rand(6, Math.max(12, r.height - 6)), vx: Math.abs(p.vx) + 45, vy: rand(-90, 40) };
+              });
+              appendParticles(rimBatch);
+              wake();
+              break;
+            }
+          }
           const pt = resolveAnchorPoint(ev.selector, ev.x ?? width * 0.5, ev.y ?? height * 0.45);
           if (!pt) return;
           appendParticles(spawnBurstParticles(pt.x, pt.y, ev.tone, ev.count));

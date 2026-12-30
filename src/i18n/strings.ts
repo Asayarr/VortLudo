@@ -75,6 +75,11 @@ export const STRINGS = {
     newAchievement: '★ 解锁新成就',
     runSummary: '本局战绩总结',
     switchDeckStake: '切换牌组 / 筹码',
+    // v1.6 新增 key
+    spectralPackHint: '先选下方 1 张词卡（或直接发动全局秘典），再点上方幽灵秘典释放高风险奇迹！',
+    endlessBadge: '∞ 无尽模式',
+    handDragHint: '支持拖拽手牌调整计分顺序',
+    blueSealTriggered: '● 蓝蜡封触发',
   },
   en: {
     brandSub: 'ESPERANTA KARTO-LUDO · Esperanto Poker Roguelike v1.5',
@@ -150,6 +155,11 @@ export const STRINGS = {
     newAchievement: '★ Achievement Unlocked',
     runSummary: 'Run Summary',
     switchDeckStake: 'Switch Deck / Stake',
+    // v1.6 new keys
+    spectralPackHint: 'Pick 1 preview card below (or cast a global Spectral) to unleash high-risk endgame power!',
+    endlessBadge: '∞ ENDLESS',
+    handDragHint: 'Drag cards to reorder scoring',
+    blueSealTriggered: '● Blue Seal Triggered',
   },
   eo: {
     brandSub: 'ESPERANTA KARTO-LUDO · v1.5',
@@ -225,6 +235,11 @@ export const STRINGS = {
     newAchievement: '★ Nova Trofeo',
     runSummary: 'Resumo de la Ludo',
     switchDeckStake: 'Ŝanĝi Kartaron / Veton',
+    // v1.6 novaj ŝlosiloj
+    spectralPackHint: 'Elektu 1 karton sube (aŭ uzu tutan spektron) por liberigi alt-riskan potencon!',
+    endlessBadge: '∞ SENFINA',
+    handDragHint: 'Trenu kartojn por reordigi',
+    blueSealTriggered: '● Blua Sigelo Aktivigita',
   },
 } as const;
 

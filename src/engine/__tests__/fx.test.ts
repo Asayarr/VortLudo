@@ -4,7 +4,9 @@ import type { FxEvent } from '@/motion/fxBus';
 import { stepRollingValue } from '@/motion/useRollingNumber';
 import {
   MAX_FX_PARTICLES,
+  getFlameBandColor,
   spawnBurstParticles,
+  spawnFlameParticles,
   spawnShatterShards,
   stepParticles,
 } from '@/components/FxCanvas';
@@ -129,6 +131,53 @@ describe('FxCanvas 粒子引擎', () => {
 
     // 推进足够长时间后全部粒子应自然消亡
     for (let i = 0; i < 40; i++) {
+      ps = stepParticles(ps, 0.1);
+    }
+    expect(ps).toHaveLength(0);
+  });
+
+  it('spawnFlameParticles 支持 1/2/3 三档火焰（含 v1.6.0 紫金超新星 Tier-3）并正常物理推进消亡', () => {
+    const rect = {
+      left: 20,
+      top: 180,
+      right: 220,
+      bottom: 240,
+      width: 200,
+      height: 60,
+      x: 20,
+      y: 180,
+      toJSON: () => ({}),
+    } as DOMRect;
+
+    const lv1 = spawnFlameParticles(rect, 1, 10);
+    const lv2 = spawnFlameParticles(rect, 2, 12);
+    const lv3 = spawnFlameParticles(rect, 3, 16);
+
+    expect(lv1).toHaveLength(10);
+    expect(lv2).toHaveLength(12);
+    expect(lv3).toHaveLength(16);
+
+    for (const p of [...lv1, ...lv2, ...lv3]) {
+      expect(p.shape).toBe('flame');
+      expect(p.life).toBeGreaterThan(0);
+      expect(p.vy).toBeLessThan(0);
+    }
+
+    // Tier-3 紫金超新星粒子标记区别于 Tier-1/Tier-2，遵循上限，且物理推进后可自然消亡
+    expect(lv1.every((p) => p.highlight === 'orange')).toBe(true);
+    expect(lv2.every((p) => p.highlight === 'blue')).toBe(true);
+    expect(lv3.every((p) => p.highlight === 'violet')).toBe(true);
+    expect(spawnFlameParticles(rect, 3, 999).length).toBeLessThanOrEqual(MAX_FX_PARTICLES);
+
+    // Tier-3 紫金超新星四段色带校验
+    expect(getFlameBandColor(0.1, 'violet')).toBe('#ffffff');
+    expect(getFlameBandColor(0.3, 'violet')).toBe('#ff7cf5');
+    expect(getFlameBandColor(0.6, 'violet')).toBe('#a652ff');
+    expect(getFlameBandColor(0.9, 'violet')).toBe('#4b1db8');
+
+    let ps = stepParticles(lv3, 0.05);
+    expect(ps.length).toBeGreaterThan(0);
+    for (let i = 0; i < 30; i++) {
       ps = stepParticles(ps, 0.1);
     }
     expect(ps).toHaveLength(0);

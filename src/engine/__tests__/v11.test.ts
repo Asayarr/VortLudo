@@ -114,7 +114,7 @@ describe('v1.1 补充包生成器与 9 张构词修牌卷轴', () => {
   });
 
   it('rollShopPacks 每次返回 2 个不同补充包', () => {
-    expect(BOOSTER_PACKS).toHaveLength(4);
+    expect(BOOSTER_PACKS).toHaveLength(5);
     const rolled = rollShopPacks(() => 0.37);
     expect(rolled).toHaveLength(2);
     expect(rolled[0]).not.toBe(rolled[1]);

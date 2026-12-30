@@ -1,5 +1,6 @@
 import { useState, type AnimationEvent, type CSSProperties } from 'react';
 import type { CardEnhancement, CardInstance, ScoreTone } from '@/types/game';
+import { SEAL_BY_ID, sealDesc, sealName } from '@/data/seals';
 import { getWord } from '@/data/vocab';
 import { getWordMeaning } from '@/data/vocabI18n';
 import { posLabel, themeLabel } from '@/i18n/strings';
@@ -34,6 +35,7 @@ export interface WordCardProps {
   flipOnMount?: boolean;
   hoverNudgeX?: number;
   discarding?: boolean;
+  dragging?: boolean;
   juiceKey?: number;
   fxId?: string;
   lowPower?: boolean;
@@ -84,6 +86,7 @@ export function WordCard({
   flipOnMount = false,
   hoverNudgeX = 0,
   discarding = false,
+  dragging = false,
   juiceKey = 0,
   fxId,
   lowPower = false,
@@ -94,6 +97,7 @@ export function WordCard({
   const suit = SUITS[word.pos];
   const parts = labelParts(word.parts, word.root);
   const enh: CardEnhancement = card.enhancement ?? 'none';
+  const seal = card.seal && card.seal !== 'none' ? card.seal : null;
 
   const [dealActive, setDealActive] = useState<boolean>(
     () => dealDelayMs !== undefined && !lowPower,
@@ -102,16 +106,16 @@ export function WordCard({
 
   const { cardRef, onMouseEnter, onMouseMove, onMouseLeave } = useCardPhysics({
     seed: card.uid,
-    fanAngle,
-    fanOffsetY,
-    hoverNudgeX,
-    selected,
-    activeScore,
+    fanAngle: dragging ? 0 : fanAngle,
+    fanOffsetY: dragging ? 0 : fanOffsetY,
+    hoverNudgeX: dragging ? 0 : hoverNudgeX,
+    selected: dragging ? false : selected,
+    activeScore: dragging ? false : activeScore,
     fizzled,
     shattered,
     juiceKey,
     lowPower,
-    onHoverChange,
+    onHoverChange: dragging ? undefined : onHoverChange,
   });
 
   const showDealing = dealActive && !lowPower && !discarding;
@@ -123,6 +127,7 @@ export function WordCard({
       : undefined;
 
   const handleMouseEnter = () => {
+    if (dragging) return;
     sfx.hover();
     onMouseEnter();
   };
@@ -149,6 +154,7 @@ export function WordCard({
         'word-card-wrap',
         showDealing ? 'is-dealing' : '',
         discarding ? 'is-discarding' : '',
+        dragging ? 'is-dragging' : '',
         selected ? 'is-selected' : '',
         activeScore ? 'is-active-score' : '',
       ]
@@ -173,6 +179,7 @@ export function WordCard({
               'word-card',
               card.edition !== 'base' ? card.edition : '',
               enh !== 'none' ? `enh-${enh}` : '',
+              seal ? `has-seal seal-${seal}` : '',
               selected ? 'selected' : '',
               activeScore ? 'active-score' : '',
               fizzled ? 'fizzled' : '',
@@ -183,10 +190,10 @@ export function WordCard({
               .filter(Boolean)
               .join(' ')}
             onMouseEnter={handleMouseEnter}
-            onMouseMove={onMouseMove}
-            onMouseLeave={onMouseLeave}
+            onMouseMove={dragging ? undefined : onMouseMove}
+            onMouseLeave={dragging ? undefined : onMouseLeave}
             onClick={onClick}
-            title={`${word.eo} (${fullPos} · ${themeLabel(lang, word.theme)}${enh !== 'none' ? ` · ${ENHANCEMENT_TIP[enh]}` : ''})`}
+            title={`${word.eo} (${fullPos} · ${themeLabel(lang, word.theme)}${enh !== 'none' ? ` · ${ENHANCEMENT_TIP[enh]}` : ''}${seal ? ` · ${sealName(seal, lang)}: ${sealDesc(seal, lang)}` : ''})`}
           >
             {popBadge && (
               <div key={popBadge.key} className={`card-pop-badge tone-${popBadge.tone}`}>
@@ -238,6 +245,16 @@ export function WordCard({
             </div>
 
             {hotkey !== undefined && <span className="card-hotkey">{hotkey}</span>}
+
+            {seal && (
+              <div
+                className={`card-seal-stamp seal-${seal}`}
+                title={`${sealName(seal, lang)}: ${sealDesc(seal, lang)}`}
+                aria-label={sealName(seal, lang)}
+              >
+                {SEAL_BY_ID[seal].glyph}
+              </div>
+            )}
           </div>
 
           {showFlipping && (

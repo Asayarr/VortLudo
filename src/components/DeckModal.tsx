@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { CardInstance, PartOfSpeech } from '@/types/game';
 import { getWord } from '@/data/vocab';
+import { SEAL_BY_ID, sealShort } from '@/data/seals';
 import { SUITS } from '@/engine/morphology';
 import { useGameStore } from '@/engine/runStore';
 
@@ -23,6 +24,7 @@ export function DeckModal() {
   const deck = useGameStore((s) => s.deck);
   const hand = useGameStore((s) => s.hand);
   const drawPile = useGameStore((s) => s.drawPile);
+  const lang = useGameStore((s) => s.save.settings.lang);
   const [groupBy, setGroupBy] = useState<'root' | 'pos'>('root');
 
   const stats = useMemo(() => {
@@ -30,6 +32,7 @@ export function DeckModal() {
     const rootMap = new Map<string, CardInstance[]>();
     let enhanced = 0;
     let editions = 0;
+    let sealed = 0;
     for (const c of deck) {
       const w = getWord(c.wordId);
       suitCounts[w.pos] += 1;
@@ -38,11 +41,12 @@ export function DeckModal() {
       rootMap.set(w.root, arr);
       if (c.enhancement && c.enhancement !== 'none') enhanced += 1;
       if (c.edition !== 'base') editions += 1;
+      if (c.seal && c.seal !== 'none') sealed += 1;
     }
     const bigRoots = [...rootMap.entries()]
       .filter(([, arr]) => arr.length >= 3)
       .sort((a, b) => b[1].length - a[1].length);
-    return { suitCounts, rootMap, bigRoots, enhanced, editions };
+    return { suitCounts, rootMap, bigRoots, enhanced, editions, sealed };
   }, [deck]);
 
   if (modal !== 'deck') return null;
@@ -89,7 +93,8 @@ export function DeckModal() {
             </span>
           ))}
           <span className="deck-stat-chip" style={{ borderColor: '#c482ff' }}>
-            材质 <b className="num">{stats.enhanced}</b> · 镀层 <b className="num">{stats.editions}</b>
+            材质 <b className="num">{stats.enhanced}</b> · 镀层 <b className="num">{stats.editions}</b> · 蜡封{' '}
+            <b className="num">{stats.sealed}</b>
           </span>
         </div>
 
@@ -123,6 +128,7 @@ export function DeckModal() {
                   const suit = SUITS[w.pos];
                   const enh = c.enhancement && c.enhancement !== 'none' ? ENH_TAG[c.enhancement] : null;
                   const ed = c.edition !== 'base' ? ED_TAG[c.edition] : null;
+                  const sealDef = c.seal && c.seal !== 'none' ? SEAL_BY_ID[c.seal] : null;
                   return (
                     <div key={c.uid} className="deck-mini-card" style={{ borderLeftColor: suit.color }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4 }}>
@@ -132,7 +138,7 @@ export function DeckModal() {
                         <span style={{ fontSize: 10, color: '#8fa0b0' }}>{zoneOf(c.uid)}</span>
                       </div>
                       <div style={{ fontSize: 11, color: '#cbd5df', marginTop: 2 }}>{w.zh}</div>
-                      {(enh || ed) && (
+                      {(enh || ed || sealDef) && (
                         <div style={{ display: 'flex', gap: 4, marginTop: 4, flexWrap: 'wrap' }}>
                           {enh && (
                             <span className="deck-tag" style={{ color: enh.color, borderColor: enh.color }}>
@@ -142,6 +148,14 @@ export function DeckModal() {
                           {ed && (
                             <span className="deck-tag" style={{ color: ed.color, borderColor: ed.color }}>
                               {ed.label}
+                            </span>
+                          )}
+                          {sealDef && (
+                            <span
+                              className="deck-tag deck-seal-tag"
+                              style={{ color: sealDef.border, borderColor: sealDef.color }}
+                            >
+                              {sealDef.glyph} {sealShort(sealDef.id, lang)}
                             </span>
                           )}
                         </div>

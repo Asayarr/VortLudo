@@ -1,4 +1,5 @@
 import { BOSSES, MAX_ANTE } from '@/engine/blinds';
+import { formatBigNum } from '@/engine/formatNum';
 import { getTutorialBlind } from '@/engine/tutorial';
 import { SKIP_TAG_BY_ID } from '@/data/tags';
 import { blindForRun, useGameStore } from '@/engine/runStore';
@@ -104,7 +105,7 @@ export function BlindSelectView() {
                 <div className="blind-col-target">
                   <div style={{ fontSize: 11, color: '#b4bec7' }}>{tr(lang, 'targetScore')}</div>
                   <div className="num" style={{ fontSize: 26, fontWeight: 800, color: '#f5b935' }}>
-                    {b.target}
+                    {formatBigNum(b.target)}
                     {b.kind === 'boss' && bossWeakened && (
                       <span style={{ fontSize: 11, color: '#38c26d', marginLeft: 6 }}>(-25%)</span>
                     )}

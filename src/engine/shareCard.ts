@@ -11,6 +11,7 @@ import { STAKE_BY_ID } from '@/data/stakes';
 import { CHALLENGE_BY_ID } from '@/data/challenges';
 import { JOKER_BY_ID } from '@/data/jokers';
 import { VOUCHER_BY_ID } from '@/data/vouchers';
+import { formatBigNum } from './formatNum';
 
 const LOGICAL_W = 800;
 const LOGICAL_H = 460;
@@ -317,14 +318,14 @@ export function renderShareCardCanvas(canvas: HTMLCanvasElement, data: RunShareD
       y: 88,
       label: t.anteLabel,
       value: `ANTE ${data.ante}`,
-      sub: `${data.blindName} · ${data.score.toLocaleString()}/${data.target.toLocaleString()}`,
+      sub: `${data.blindName} · ${formatBigNum(data.score)}/${formatBigNum(data.target)}`,
       valColor: '#fffaf0',
     },
     {
       x: rightX + boxW + gap,
       y: 88,
       label: t.bestHandLabel,
-      value: data.bestHand.toLocaleString(),
+      value: formatBigNum(data.bestHand),
       sub: '★ PEAK HAND SCORE',
       valColor: accentGold,
     },

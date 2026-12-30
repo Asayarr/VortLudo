@@ -1,0 +1,588 @@
+/* ==========================================================================
+ * VortLudo v1.6.0 — True Balatro Endgame Stylesheet
+ * Seals, Hand Drag-to-Reorder, Negative & Polychrome Jokers,
+ * Spectral Pack, Tier-3 Supernova Violet Flame & Endless Mode HUD
+ * Loaded after v15-ui.css and before responsive.css in main.tsx
+ * ========================================================================== */
+
+/* --------------------------------------------------------------------------
+ * 1. WordCard Wax Seal Stamps (.card-seal-stamp + .seal-red/blue/gold/purple)
+ * -------------------------------------------------------------------------- */
+/* Higher specificity overrides pixel-theme.css `.word-card > *:not(...)` */
+.word-card > .card-seal-stamp {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 2px solid #0b0f14;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1;
+  color: #fffaf2;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.85);
+  z-index: 8;
+  pointer-events: auto;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.48),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.35),
+    0 2px 6px rgba(0, 0, 0, 0.65);
+  animation: v16SealPulse 2.8s ease-in-out infinite;
+}
+
+.word-card > .card-seal-stamp.seal-red {
+  background: radial-gradient(circle at 35% 30%, #ff8a95 0%, #ff4b5c 52%, #a81726 100%);
+  outline: 2px solid #ff9aa4;
+  box-shadow:
+    0 0 10px rgba(255, 75, 92, 0.78),
+    0 2px 5px rgba(0, 0, 0, 0.65);
+}
+
+.word-card > .card-seal-stamp.seal-blue {
+  background: radial-gradient(circle at 35% 30%, #9ad6ff 0%, #3aa6ff 52%, #135ca8 100%);
+  outline: 2px solid #9bd4ff;
+  box-shadow:
+    0 0 10px rgba(58, 166, 255, 0.78),
+    0 2px 5px rgba(0, 0, 0, 0.65);
+}
+
+.word-card > .card-seal-stamp.seal-gold {
+  background: radial-gradient(circle at 35% 30%, #fff2ad 0%, #f5b935 52%, #9e6706 100%);
+  outline: 2px solid #ffe596;
+  color: #1c1202;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.55);
+  box-shadow:
+    0 0 10px rgba(245, 185, 53, 0.8),
+    0 2px 5px rgba(0, 0, 0, 0.65);
+}
+
+.word-card > .card-seal-stamp.seal-purple {
+  background: radial-gradient(circle at 35% 30%, #e4beff 0%, #b86bff 52%, #6322a8 100%);
+  outline: 2px solid #e0b8ff;
+  box-shadow:
+    0 0 10px rgba(184, 107, 255, 0.8),
+    0 2px 5px rgba(0, 0, 0, 0.65);
+}
+
+.word-card.has-seal.seal-red {
+  box-shadow: 0 0 0 1px rgba(255, 75, 92, 0.45), 0 7px 0 rgba(0, 0, 0, 0.45);
+}
+
+.word-card.has-seal.seal-blue {
+  box-shadow: 0 0 0 1px rgba(58, 166, 255, 0.45), 0 7px 0 rgba(0, 0, 0, 0.45);
+}
+
+.word-card.has-seal.seal-gold {
+  box-shadow: 0 0 0 1px rgba(245, 185, 53, 0.5), 0 7px 0 rgba(0, 0, 0, 0.45);
+}
+
+.word-card.has-seal.seal-purple {
+  box-shadow: 0 0 0 1px rgba(184, 107, 255, 0.5), 0 7px 0 rgba(0, 0, 0, 0.45);
+}
+
+@keyframes v16SealPulse {
+  0%, 100% {
+    transform: scale(1) rotate(0deg);
+  }
+  50% {
+    transform: scale(1.07) rotate(6deg);
+  }
+}
+
+/* --------------------------------------------------------------------------
+ * 2. Hand Card Drag-to-Reorder States
+ * -------------------------------------------------------------------------- */
+.hand-flip-slot.is-hand-dragging {
+  z-index: 65 !important;
+  cursor: grabbing;
+  user-select: none;
+  touch-action: none;
+}
+
+.hand-flip-slot.is-hand-dragging .word-card {
+  outline: 3px solid #67e8ff;
+  box-shadow:
+    0 18px 28px rgba(0, 0, 0, 0.68),
+    0 0 20px rgba(103, 232, 255, 0.62);
+  cursor: grabbing;
+}
+
+.hand-flip-slot.is-hand-drop-target .word-card {
+  outline: 3px dashed #f5b935;
+  box-shadow:
+    0 0 18px rgba(245, 185, 53, 0.55),
+    0 8px 0 rgba(0, 0, 0, 0.48);
+}
+
+.word-card-wrap.is-dragging {
+  z-index: 65;
+  pointer-events: none;
+}
+
+/* --------------------------------------------------------------------------
+ * 3. Negative & Polychrome Jokers (JokerBar + ShopView)
+ * -------------------------------------------------------------------------- */
+.joker-ed-badges {
+  position: absolute;
+  top: -8px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  z-index: 12;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.joker-ed-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-num);
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.3px;
+  padding: 1px 5px;
+  border-radius: 3px;
+  border: 1px solid #090d12;
+  line-height: 1.2;
+  white-space: nowrap;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.65);
+}
+
+.joker-ed-pill.neg {
+  background: linear-gradient(90deg, #0b1322 0%, #1d0f36 55%, #0a1f2e 100%);
+  color: #7df9ff;
+  border-color: #00e5ff;
+  text-shadow: 0 0 6px rgba(0, 229, 255, 0.85);
+}
+
+.joker-ed-pill.poly {
+  background: linear-gradient(90deg, #ff4b72, #f5b935, #47e892, #4ec8ff, #c96bff);
+  background-size: 220% 220%;
+  animation: v16PolySheen 2.4s linear infinite;
+  color: #0c0e14;
+  border-color: #fff3b0;
+}
+
+/* Negative Joker: obsidian inverted iridescent card with cyan/magenta pixel border */
+.joker-card.joker-negative {
+  background:
+    radial-gradient(circle at 22% 18%, rgba(0, 229, 255, 0.2), transparent 52%),
+    radial-gradient(circle at 82% 84%, rgba(255, 62, 181, 0.22), transparent 55%),
+    linear-gradient(155deg, #060812 0%, #10091e 50%, #05111a 100%);
+  border-color: #00e5ff;
+  outline: 2px solid #d45bff;
+  box-shadow:
+    inset 0 0 12px rgba(0, 229, 255, 0.22),
+    0 0 14px rgba(154, 78, 255, 0.45),
+    0 5px 0 rgba(0, 0, 0, 0.65);
+}
+
+.joker-card.joker-negative .joker-glyph {
+  color: #7cf6ff;
+  text-shadow:
+    0 0 8px rgba(0, 229, 255, 0.85),
+    1px 1px 0 #7a1bd2;
+}
+
+.joker-card.joker-negative .joker-zh {
+  color: #f3e4ff;
+}
+
+.shop-joker-item.shop-joker-negative {
+  background:
+    radial-gradient(circle at 18% 15%, rgba(0, 229, 255, 0.2), transparent 52%),
+    radial-gradient(circle at 86% 85%, rgba(226, 72, 255, 0.2), transparent 52%),
+    linear-gradient(155deg, #070a15 0%, #130b24 52%, #07141f 100%);
+  border-color: #00e5ff;
+  box-shadow:
+    inset 0 0 14px rgba(182, 82, 255, 0.22),
+    0 0 14px rgba(0, 229, 255, 0.35),
+    0 4px 0 rgba(0, 0, 0, 0.55);
+}
+
+/* Polychrome Joker: holographic rainbow sheen */
+.joker-card.joker-polychrome {
+  position: relative;
+  outline: 2px solid #ffd86b;
+  box-shadow:
+    0 0 15px rgba(255, 118, 214, 0.52),
+    0 0 22px rgba(76, 218, 255, 0.3),
+    0 5px 0 rgba(0, 0, 0, 0.55);
+}
+
+.joker-card.joker-polychrome::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 4px;
+  background: linear-gradient(
+    125deg,
+    rgba(255, 68, 108, 0.28) 0%,
+    rgba(255, 204, 62, 0.24) 22%,
+    rgba(66, 238, 146, 0.24) 44%,
+    rgba(66, 206, 255, 0.28) 66%,
+    rgba(196, 98, 255, 0.3) 86%,
+    rgba(255, 68, 108, 0.28) 100%
+  );
+  background-size: 260% 260%;
+  animation: v16PolySheen 3s linear infinite;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.joker-card.joker-polychrome > * {
+  position: relative;
+  z-index: 1;
+}
+
+.joker-card.joker-polychrome > .joker-ed-badges,
+.joker-card.joker-polychrome > .joker-pop-badge {
+  position: absolute;
+  z-index: 14;
+}
+
+@keyframes v16PolySheen {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+/* --------------------------------------------------------------------------
+ * 4. Spectral Pack (Shop Shelf & BoosterPackModal)
+ * -------------------------------------------------------------------------- */
+.booster-pack-card.shop-pack-spectral {
+  background:
+    radial-gradient(circle at 50% 18%, rgba(0, 229, 255, 0.26), transparent 55%),
+    radial-gradient(circle at 50% 92%, rgba(182, 82, 255, 0.3), transparent 58%),
+    linear-gradient(165deg, #0d1d33 0%, #160e2e 52%, #071320 100%);
+  border-color: #00e5ff;
+  box-shadow:
+    inset 0 0 18px rgba(0, 229, 255, 0.18),
+    0 0 18px rgba(0, 229, 255, 0.42),
+    0 6px 0 rgba(0, 0, 0, 0.62);
+}
+
+.booster-pack-card.shop-pack-spectral:hover:not(.sold) {
+  box-shadow:
+    inset 0 0 22px rgba(196, 114, 255, 0.28),
+    0 0 24px rgba(0, 229, 255, 0.65),
+    0 10px 20px rgba(0, 0, 0, 0.6);
+}
+
+.pack-spectral-card {
+  background:
+    radial-gradient(circle at 50% 10%, rgba(0, 229, 255, 0.16), transparent 54%),
+    linear-gradient(165deg, #101e33 0%, #16112b 60%, #0b111c 100%);
+  border-width: 2px;
+  min-height: 196px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pack-spectral-card.is-rare {
+  background:
+    radial-gradient(circle at 25% 15%, rgba(245, 185, 53, 0.26), transparent 52%),
+    radial-gradient(circle at 80% 85%, rgba(196, 112, 255, 0.3), transparent 55%),
+    linear-gradient(160deg, #1d1236 0%, #140b24 55%, #24190d 100%);
+  border-color: #f5b935 !important;
+  box-shadow:
+    inset 0 0 18px rgba(196, 130, 255, 0.26),
+    0 0 18px rgba(245, 185, 53, 0.45),
+    0 5px 0 rgba(0, 0, 0, 0.6);
+}
+
+.spectral-rare-pill {
+  font-family: var(--font-num);
+  font-size: 10px;
+  font-weight: 900;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, #f5b935, #c482ff);
+  color: #130b1c;
+  letter-spacing: 0.4px;
+}
+
+.spectral-risk-pill {
+  margin-top: 7px;
+  padding: 3px 6px;
+  border-radius: 4px;
+  background: rgba(255, 118, 72, 0.14);
+  border: 1px solid rgba(255, 146, 92, 0.55);
+  color: #ffc299;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.pack-spectral-card.is-rare .spectral-risk-pill {
+  background: rgba(196, 130, 255, 0.16);
+  border-color: rgba(245, 185, 53, 0.55);
+  color: #ffe8a3;
+}
+
+.spectral-preview-tray {
+  border-color: rgba(0, 229, 255, 0.45);
+  background: rgba(6, 14, 24, 0.72);
+}
+
+/* Keep selected preview cards neatly inside the dashed tray without protruding upward */
+.pack-preview-tray .pack-card-stage {
+  padding-top: 16px;
+  padding-bottom: 6px;
+}
+
+.pack-preview-tray .word-card.selected {
+  transform: translateY(-11px) scale(1.03) !important;
+}
+
+/* Crisp z-index, legibility & sprite clearance for Edition + Enhancement badges */
+.word-card .edition-badge,
+.word-card .enh-badge {
+  z-index: 6;
+  border: 1px solid rgba(9, 13, 18, 0.9);
+  line-height: 1.15;
+  white-space: nowrap;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.85);
+}
+
+.word-card .edition-badge.ed-polychrome {
+  background: linear-gradient(90deg, #1b1128 0%, #2b133d 50%, #112438 100%);
+  color: #ffe885;
+  border: 1.5px solid #ff79e8;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95);
+  box-shadow:
+    0 0 8px rgba(255, 121, 232, 0.72),
+    inset 0 0 6px rgba(103, 243, 255, 0.35);
+}
+
+.word-card .edition-badge.ed-foil {
+  background: linear-gradient(90deg, #0d3d7a, #1d7de0);
+  color: #f4faff;
+}
+
+.word-card .edition-badge.ed-holo {
+  background: linear-gradient(90deg, #631691, #1974ab);
+  color: #fdf6ff;
+}
+
+.word-card .enh-badge {
+  background: rgba(14, 20, 28, 0.92);
+  color: #f3f7fb;
+}
+
+/* Reserve clean vertical space below top badges so pixel icons never overlap badges */
+.word-card.foil .card-icon-wrap,
+.word-card.holo .card-icon-wrap,
+.word-card.polychrome .card-icon-wrap,
+.word-card.enh-glass .card-icon-wrap,
+.word-card.enh-steel .card-icon-wrap,
+.word-card.enh-gold .card-icon-wrap,
+.word-card.enh-lucky .card-icon-wrap {
+  margin-top: 14px;
+  height: 40px;
+}
+
+.word-card.foil .card-icon-wrap .pixel-icon,
+.word-card.holo .card-icon-wrap .pixel-icon,
+.word-card.polychrome .card-icon-wrap .pixel-icon,
+.word-card.enh-glass .card-icon-wrap .pixel-icon,
+.word-card.enh-steel .card-icon-wrap .pixel-icon,
+.word-card.enh-gold .card-icon-wrap .pixel-icon,
+.word-card.enh-lucky .card-icon-wrap .pixel-icon {
+  transform: scale(0.8);
+}
+
+/* Keep card footer text high-contrast over holographic / steel / glass card textures */
+.word-card.holo .card-foot,
+.word-card.polychrome .card-foot,
+.word-card.enh-steel .card-foot,
+.word-card.enh-glass .card-foot {
+  background: rgba(248, 244, 234, 0.86);
+  border-radius: 4px;
+  padding: 2px 4px;
+  color: #1f2a36;
+  font-weight: 700;
+}
+
+/* --------------------------------------------------------------------------
+ * 5. Tier-3 Supernova Violet Flame & Endless Mode HUD + Overlays
+ * -------------------------------------------------------------------------- */
+.calc-box.flame-violet {
+  border-color: #d67bff;
+  background: #140a24;
+  box-shadow:
+    0 0 30px rgba(186, 84, 255, 0.92),
+    0 0 14px rgba(103, 243, 255, 0.65),
+    inset 0 -24px 36px rgba(164, 62, 255, 0.62);
+}
+
+.calc-box.flame-violet .calc-flames {
+  background:
+    radial-gradient(ellipse at 18% 102%, rgba(255, 142, 245, 0.95) 0%, rgba(168, 62, 255, 0.64) 40%, transparent 74%),
+    radial-gradient(ellipse at 50% 106%, rgba(132, 246, 255, 0.95) 0%, rgba(136, 56, 255, 0.68) 44%, transparent 78%),
+    radial-gradient(ellipse at 82% 102%, rgba(255, 229, 122, 0.9) 0%, rgba(184, 68, 255, 0.62) 40%, transparent 74%);
+}
+
+.calc-box.flame-violet .calc-rank-sub {
+  color: #f6e0ff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+}
+
+.calc-live-total.supernova {
+  color: #ffe8ff;
+  text-shadow:
+    0 0 10px rgba(255, 118, 245, 0.98),
+    0 0 20px rgba(103, 243, 255, 0.92);
+  animation: v16SupernovaPulse 0.65s ease-in-out infinite alternate;
+}
+
+@keyframes v16SupernovaPulse {
+  0% {
+    transform: scale(1);
+    filter: brightness(1);
+  }
+  100% {
+    transform: scale(1.06);
+    filter: brightness(1.22);
+  }
+}
+
+.blind-banner.endless-banner {
+  border-color: #b86bff;
+  background:
+    radial-gradient(circle at 50% 0%, rgba(184, 107, 255, 0.28), transparent 65%),
+    linear-gradient(180deg, #1b1030 0%, #100b1d 100%);
+  box-shadow: 0 0 14px rgba(184, 107, 255, 0.35);
+}
+
+.blind-banner.boss.endless-banner {
+  border-color: #ff6be6;
+  background:
+    radial-gradient(circle at 50% 0%, rgba(255, 86, 178, 0.3), transparent 65%),
+    linear-gradient(180deg, #2b1028 0%, #150819 100%);
+}
+
+.endless-tier-pill {
+  display: inline-block;
+  margin-top: 3px;
+  padding: 1px 7px;
+  border-radius: 99px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  color: #f3dcff;
+  background: rgba(154, 72, 255, 0.26);
+  border: 1px solid #c482ff;
+  box-shadow: 0 0 8px rgba(184, 107, 255, 0.42);
+}
+
+.endless-milestone-banner {
+  margin: 8px auto 6px;
+  padding: 7px 14px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, rgba(112, 46, 214, 0.32), rgba(0, 198, 255, 0.24));
+  border: 2px solid #c482ff;
+  color: #f4e6ff;
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  font-size: 14px;
+  letter-spacing: 0.3px;
+  box-shadow: 0 0 14px rgba(184, 107, 255, 0.35);
+}
+
+/* Blue Seal Cashout Row */
+.cashout-blue-seal-list {
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px dashed rgba(58, 166, 255, 0.55);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cashout-blue-seal-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 8px;
+  border-radius: 5px;
+  background: rgba(58, 166, 255, 0.14);
+  border: 1px solid rgba(103, 200, 255, 0.65);
+  color: #9be0ff;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.4;
+  box-shadow: 0 0 10px rgba(58, 166, 255, 0.28);
+}
+
+.deck-seal-tag {
+  background: rgba(10, 16, 24, 0.85);
+  font-weight: 800;
+}
+
+/* Keep scientific numbers crisp & unclipped inside narrow sidebar pills */
+.sidebar .pill-chips,
+.sidebar .pill-mult {
+  font-size: clamp(14px, 1.55vw, 21px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sidebar .target-num,
+.sidebar .score-num {
+  white-space: nowrap;
+}
+
+/* --------------------------------------------------------------------------
+ * 6. Mobile Portrait Safety (<= 768px, e.g. 390x844) — Zero Overflow
+ * -------------------------------------------------------------------------- */
+@media (max-width: 768px) {
+  .word-card > .card-seal-stamp {
+    top: -5px;
+    right: -5px;
+    width: 16px;
+    height: 16px;
+    font-size: 9px;
+    border-width: 1.5px;
+    outline-width: 1.5px;
+  }
+
+  .joker-ed-badges {
+    top: -7px;
+  }
+
+  .joker-ed-pill {
+    font-size: 8px;
+    padding: 0 3px;
+  }
+
+  .pack-spectral-card {
+    width: 100%;
+    max-width: 100%;
+    min-height: 0;
+  }
+
+  .sidebar.mobile-hud-compact .endless-tier-pill {
+    font-size: 9px;
+    padding: 0 5px;
+    margin-top: 2px;
+  }
+}

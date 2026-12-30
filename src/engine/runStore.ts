@@ -19,6 +19,7 @@ import type {
   ScoreStep,
   Settings,
   SkipTagId,
+  SpectralId,
   StakeId,
   StarterDeckId,
   Theme,
@@ -30,6 +31,8 @@ import { JOKER_BY_ID, JOKERS, MAX_JOKERS } from '@/data/jokers';
 import { CONSUMABLE_BY_ID, CONSUMABLES, MAX_CONSUMABLES, MIN_DECK_SIZE } from '@/data/consumables';
 import { defaultHandLevels, PLANET_BY_RANK, PLANETS } from '@/data/planets';
 import { BOOSTER_PACK_BY_ID, generatePackContent, rollShopPacks, type OpenPackState } from '@/data/packs';
+import { SEAL_BY_ID, type ActiveCardSeal } from '@/data/seals';
+import { SPECTRAL_BY_ID } from '@/data/spectrals';
 import { SKIP_TAG_BY_ID, SKIP_TAGS } from '@/data/tags';
 import { DECK_BY_ID, DEFAULT_DECK_ID, isValidDeckId } from '@/data/decks';
 import { DEFAULT_STAKE_ID, hasStakeAtLeast, isValidStakeId } from '@/data/stakes';
@@ -63,6 +66,7 @@ import { MAX_PLAY, RANK_ORDER } from './evaluateHand';
 import { generateQuestion } from './quiz';
 import { defaultSave, parseSave } from './saveSchema';
 import { scoreHand, type PlayedCard } from './scoring';
+import { formatBigNum } from './formatNum';
 import { drawWeight, masteryOf, updateSrs } from './srs';
 import { countMasteredCorrelatives, isValidCorrelativeId } from './correlatives';
 import { parseCustomVocabJson, type ImportResult } from './customVocab';
@@ -86,6 +90,7 @@ export type Phase =
 export interface ShopJokerOffer {
   id: JokerId;
   sold: boolean;
+  isNegative?: boolean;
 }
 
 export interface ShopConsumableOffer {
@@ -149,6 +154,7 @@ export interface RoundSummary {
   totalEarned: number;
   interestBlocked?: boolean;
   goldMultiplier?: number;
+  blueSealUpgrades?: HandRankId[];
 }
 
 export type ModalId =
@@ -187,6 +193,10 @@ interface GameStore {
   hand: CardInstance[];
   selected: string[];
   jokers: JokerId[];
+  negativeJokers: JokerId[];
+  polychromeJokers: JokerId[];
+  handSizeDeltaFromSpectrals: number;
+  lastPlayedRankId: HandRankId | null;
   consumables: ConsumableId[];
   quiz: QuizState | null;
   playback: ScoringPlayback | null;
@@ -242,6 +252,8 @@ interface GameStore {
   goTitle: () => void;
   toggleSelect: (uid: string) => void;
   clearSelection: () => void;
+  reorderHand: (fromIdx: number, toIdx: number) => void;
+  moveHandCard: (uid: string, dir: -1 | 1) => void;
   discardSelected: () => void;
   startPlay: () => void;
   answerQuiz: (optionIndex: number) => void;
@@ -261,6 +273,7 @@ interface GameStore {
   pickPackPlanet: (rankId: HandRankId) => void;
   togglePackPreviewCard: (uid: string) => void;
   usePackConsumable: (consumableId: ConsumableId) => void;
+  usePackSpectral: (spectralId: SpectralId) => void;
   skipOpenPack: () => void;
   rerollShop: () => void;
   nextBlind: () => void;
@@ -273,30 +286,40 @@ export function shopPrice(base: number, halfPrice: boolean): number {
   return halfPrice ? Math.max(1, Math.floor(base / 2)) : base;
 }
 
-/** 当前牌组 + 优惠券 + 挑战规则下的小丑槽上限 */
+/** 当前牌组 + 优惠券 + 挑战规则 + 负片小丑下的小丑槽上限 */
 export function getMaxJokers(
   deckId: StarterDeckId,
   vouchers: VoucherId[],
   challengeId: ChallengeId | null = null,
+  negativeCount = 0,
 ): number {
   const ch = challengeId ? CHALLENGE_BY_ID[challengeId] : null;
   if (ch && ch.rules.maxJokers !== undefined) {
-    // sen-jokero 等 0 槽挑战严格锁 0，不可通过优惠券破除
+    // sen-jokero 等 0 槽挑战严格锁 0，不可通过优惠券或负片破除
     if (ch.rules.maxJokers === 0) return 0;
-    return Math.max(0, ch.rules.maxJokers + computeVoucherMods(vouchers).extraJokerSlots);
+    return Math.max(0, ch.rules.maxJokers + computeVoucherMods(vouchers).extraJokerSlots + negativeCount);
   }
-  return Math.max(1, MAX_JOKERS + DECK_BY_ID[deckId].jokerSlotsDelta + computeVoucherMods(vouchers).extraJokerSlots);
+  return Math.max(
+    1,
+    MAX_JOKERS + DECK_BY_ID[deckId].jokerSlotsDelta + computeVoucherMods(vouchers).extraJokerSlots + negativeCount,
+  );
 }
 
-/** 当前牌组 + 优惠券 + 挑战规则下的手牌上限 */
+/** 当前牌组 + 优惠券 + 挑战规则 + 幽灵卡代价下的手牌上限 */
 export function getHandSize(
   deckId: StarterDeckId,
   vouchers: VoucherId[],
   challengeId: ChallengeId | null = null,
+  spectralDelta = 0,
 ): number {
   const ch = challengeId ? CHALLENGE_BY_ID[challengeId] : null;
   const base = ch && ch.rules.handSize !== undefined ? ch.rules.handSize : HAND_SIZE + DECK_BY_ID[deckId].handSizeDelta;
-  return Math.max(4, base + computeVoucherMods(vouchers).handSizeBonus);
+  return Math.max(4, base + computeVoucherMods(vouchers).handSizeBonus + spectralDelta);
+}
+
+/** 小丑出售价格（负片 / 多彩附魔各额外 +$2） */
+export function jokerSellValue(id: JokerId, isNegative = false, isPolychrome = false): number {
+  return Math.max(1, Math.floor(JOKER_BY_ID[id].price / 2)) + (isNegative ? 2 : 0) + (isPolychrome ? 2 : 0);
 }
 
 /** 每个盲注的基础出牌次数 */
@@ -382,6 +405,7 @@ interface ShopContext {
   vouchers: VoucherId[];
   anteVoucher: VoucherId | null;
   anteVoucherBought: boolean;
+  endless?: boolean;
 }
 
 function shopCtxOf(s: ShopContext): ShopContext {
@@ -392,6 +416,7 @@ function shopCtxOf(s: ShopContext): ShopContext {
     vouchers: s.vouchers,
     anteVoucher: s.anteVoucher,
     anteVoucherBought: s.anteVoucherBought,
+    endless: s.endless,
   };
 }
 
@@ -435,9 +460,12 @@ function buildShop(ownedJokers: JokerId[], halfPrice: boolean, ctx: ShopContext)
         JOKERS.filter((j) => !ownedJokers.includes(j.id)),
         Math.random,
       );
+  const negChance = ctx.endless ? 0.1 : 0.06;
   const jokers: ShopJokerOffer[] = noShopJokers
     ? []
-    : pool.slice(0, 3 + mods.extraJokerOffers).map((j) => ({ id: j.id, sold: false }));
+    : pool.slice(0, 3 + mods.extraJokerOffers).map((j) =>
+        Math.random() < negChance ? { id: j.id, sold: false, isNegative: true } : { id: j.id, sold: false },
+      );
   const consumables: ShopConsumableOffer[] = shuffle(CONSUMABLES, Math.random)
     .slice(0, 2)
     .map((c) => ({ id: c.id, sold: false }));
@@ -445,7 +473,7 @@ function buildShop(ownedJokers: JokerId[], halfPrice: boolean, ctx: ShopContext)
     .slice(0, 2 + mods.extraPlanetOffers)
     .map((p) => ({ id: p.id, sold: false }));
   const packIds: BoosterPackId[] = noShopJokers
-    ? shuffle(['vortpako', 'planedpako', 'rulajpako'] as BoosterPackId[], Math.random).slice(0, 2)
+    ? shuffle(['vortpako', 'planedpako', 'rulajpako', 'spektrapako'] as BoosterPackId[], Math.random).slice(0, 2)
     : rollShopPacks(Math.random);
   const packs: ShopPackOffer[] = packIds.map((id) => ({ id, sold: false }));
 
@@ -490,8 +518,11 @@ function priceFor(s: PriceState, base: number, kind: 'joker' | 'pack' | 'planet'
   return getEffectiveShopPrice(base, half, s.vouchers, s.stakeId, kind, s.deckId);
 }
 
-function maxJokersFor(s: PriceState): number {
-  return s.tutorialStep !== null ? MAX_JOKERS : getMaxJokers(s.deckId, s.vouchers, s.challengeId);
+function maxJokersFor(s: PriceState & { negativeJokers?: JokerId[] }): number {
+  const negCount = s.negativeJokers?.length ?? 0;
+  return s.tutorialStep !== null
+    ? MAX_JOKERS + negCount
+    : getMaxJokers(s.deckId, s.vouchers, s.challengeId, negCount);
 }
 
 function formatShareDate(date = new Date()): string {
@@ -579,6 +610,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       vouchers: VoucherId[];
       bossOrder: BossId[];
       challengeId: ChallengeId | null;
+      handSizeDeltaFromSpectrals: number;
     },
   ) => {
     const rawBlind = blindForRun(ante, blindIndex, ctx.stakeId, ctx.bossOrder, ctx.challengeId);
@@ -588,7 +620,7 @@ export const useGameStore = create<GameStore>((set, get) => {
         : rawBlind;
     const now = Date.now();
     const weightOf = (c: CardInstance) => drawWeight(save.srs[c.wordId], now);
-    const handSize = getHandSize(ctx.deckId, ctx.vouchers, ctx.challengeId);
+    const handSize = getHandSize(ctx.deckId, ctx.vouchers, ctx.challengeId, ctx.handSizeDeltaFromSpectrals);
     const drawn = drawCards({ draw: shuffle(deck, Math.random), discard: [] }, handSize, weightOf, Math.random);
     const isAvara = blind.boss === 'avara';
     const baseHands = getBaseHands(ctx.deckId, ctx.vouchers, ctx.challengeId);
@@ -613,6 +645,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       playback: null,
       roundSummary: null,
       shop: null,
+      lastPlayedRankId: null as HandRankId | null,
       phase: 'play' as Phase,
     };
   };
@@ -643,6 +676,10 @@ export const useGameStore = create<GameStore>((set, get) => {
     hand: [],
     selected: [],
     jokers: [],
+    negativeJokers: [],
+    polychromeJokers: [],
+    handSizeDeltaFromSpectrals: 0,
+    lastPlayedRankId: null,
     consumables: [],
     quiz: null,
     playback: null,
@@ -728,8 +765,11 @@ export const useGameStore = create<GameStore>((set, get) => {
 
     buildCurrentShareData() {
       const s = get();
-      const outcome: RunShareData['outcome'] =
-        s.phase === 'gameover' ? 'gameover' : s.endless ? 'endless' : 'victory';
+      const outcome: RunShareData['outcome'] = s.endless
+        ? 'endless'
+        : s.phase === 'gameover'
+          ? 'gameover'
+          : 'victory';
       return makeShareData(s, outcome);
     },
 
@@ -886,6 +926,10 @@ export const useGameStore = create<GameStore>((set, get) => {
         discardsUsedThisBlind: 0,
         money: Math.max(0, START_MONEY + deckDef.startMoneyDelta),
         jokers: startingJokers,
+        negativeJokers: [],
+        polychromeJokers: [],
+        handSizeDeltaFromSpectrals: 0,
+        lastPlayedRankId: null,
         consumables: startingConsumables,
         packsBought: 0,
         endless: false,
@@ -972,6 +1016,10 @@ export const useGameStore = create<GameStore>((set, get) => {
         discardsUsedThisBlind: 0,
         money: startMoney,
         jokers: startingJokers,
+        negativeJokers: [],
+        polychromeJokers: [],
+        handSizeDeltaFromSpectrals: 0,
+        lastPlayedRankId: null,
         consumables: startingConsumables,
         packsBought: 0,
         endless: false,
@@ -1026,6 +1074,10 @@ export const useGameStore = create<GameStore>((set, get) => {
         discardsUsedThisBlind: 0,
         money: 8,
         jokers: [],
+        negativeJokers: [],
+        polychromeJokers: [],
+        handSizeDeltaFromSpectrals: 0,
+        lastPlayedRankId: null,
         consumables: [],
         packsBought: 0,
         endless: false,
@@ -1082,6 +1134,7 @@ export const useGameStore = create<GameStore>((set, get) => {
           playback: null,
           roundSummary: null,
           shop: null,
+          lastPlayedRankId: null,
           tutorialStep: s.blindIndex === 2 ? 'boss_finale' : s.tutorialStep,
           phase: 'play',
         });
@@ -1094,6 +1147,7 @@ export const useGameStore = create<GameStore>((set, get) => {
           vouchers: s.vouchers,
           bossOrder: s.runBossOrder,
           challengeId: s.challengeId,
+          handSizeDeltaFromSpectrals: s.handSizeDeltaFromSpectrals,
         }),
       );
     },
@@ -1127,7 +1181,7 @@ export const useGameStore = create<GameStore>((set, get) => {
           Math.random,
         );
         const preferred = pool.find((j) => j.rarity === 'rare') ?? pool[0];
-        const maxJ = s.tutorialStep !== null ? MAX_JOKERS : getMaxJokers(s.deckId, s.vouchers, s.challengeId);
+        const maxJ = maxJokersFor(s);
         if (preferred && jokers.length < maxJ) {
           jokers = [...jokers, preferred.id];
           if (!save.seenJokers.includes(preferred.id)) {
@@ -1181,7 +1235,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       set({
         endless: true,
         phase: 'shop',
-        shop: buildShop(s.jokers, s.shopHalfPrice, shopCtxOf(s)),
+        shop: buildShop(s.jokers, s.shopHalfPrice, { ...shopCtxOf(s), endless: true }),
         openPack: null,
         packSelectedUids: [],
         shopHalfPrice: false,
@@ -1234,6 +1288,31 @@ export const useGameStore = create<GameStore>((set, get) => {
       set({ selected: [] });
     },
 
+    reorderHand(fromIdx, toIdx) {
+      const s = get();
+      if (s.phase !== 'play') return;
+      if (fromIdx === toIdx) return;
+      if (fromIdx < 0 || fromIdx >= s.hand.length || toIdx < 0 || toIdx >= s.hand.length) return;
+      sfx.click();
+      const next = [...s.hand];
+      const [moved] = next.splice(fromIdx, 1);
+      next.splice(toIdx, 0, moved);
+      set({ hand: next });
+    },
+
+    moveHandCard(uid, dir) {
+      const s = get();
+      if (s.phase !== 'play') return;
+      const fromIdx = s.hand.findIndex((c) => c.uid === uid);
+      if (fromIdx === -1) return;
+      const toIdx = fromIdx + dir;
+      if (toIdx < 0 || toIdx >= s.hand.length) return;
+      sfx.click();
+      const next = [...s.hand];
+      [next[fromIdx], next[toIdx]] = [next[toIdx], next[fromIdx]];
+      set({ hand: next });
+    },
+
     discardSelected() {
       const s = get();
       if (s.phase !== 'play' || s.selected.length === 0 || s.discardsLeft <= 0) return;
@@ -1242,7 +1321,10 @@ export const useGameStore = create<GameStore>((set, get) => {
       const kept = s.hand.filter((c) => !selSet.has(c.uid));
       const tossed = s.hand.filter((c) => selSet.has(c.uid));
       const now = Date.now();
-      const handSize = s.tutorialStep !== null ? HAND_SIZE : getHandSize(s.deckId, s.vouchers, s.challengeId);
+      const handSize =
+        s.tutorialStep !== null
+          ? HAND_SIZE
+          : getHandSize(s.deckId, s.vouchers, s.challengeId, s.handSizeDeltaFromSpectrals);
       const drawn = drawCards(
         { draw: s.drawPile, discard: [...s.discardPile, ...tossed] },
         Math.max(0, handSize - kept.length),
@@ -1250,6 +1332,23 @@ export const useGameStore = create<GameStore>((set, get) => {
         Math.random,
       );
       const disBonus = s.jokers.includes('dis') && tossed.length >= 2 ? 2 : 0;
+
+      // 紫蜡封：主动弃牌时免费生成随机卷轴（受 MAX_CONSUMABLES 限制）
+      const nextConsumables = [...s.consumables];
+      const generatedScrolls: ConsumableId[] = [];
+      let purpleBlocked = false;
+      for (const c of tossed) {
+        if (c.seal === 'purple') {
+          if (nextConsumables.length < MAX_CONSUMABLES) {
+            const pick = CONSUMABLES[Math.floor(Math.random() * CONSUMABLES.length)].id;
+            nextConsumables.push(pick);
+            generatedScrolls.push(pick);
+          } else {
+            purpleBlocked = true;
+          }
+        }
+      }
+
       set({
         hand: sortHandCards([...kept, ...drawn.drawn], s.sortMode),
         drawPile: drawn.draw,
@@ -1258,11 +1357,29 @@ export const useGameStore = create<GameStore>((set, get) => {
         discardsLeft: s.discardsLeft - 1,
         discardsUsedThisBlind: s.discardsUsedThisBlind + 1,
         money: s.money + disBonus,
+        consumables: nextConsumables,
       });
+
       if (disBonus > 0) {
         sfx.coin();
-        s.showToast('碎金拆解 +$2！');
         checkAchievements({});
+      }
+      if (generatedScrolls.length > 0) {
+        sfx.xmult();
+        const names = generatedScrolls.map((id) => CONSUMABLE_BY_ID[id].zh).join('、');
+        s.showToast(
+          disBonus > 0
+            ? `碎金拆解 +$2！紫蜡封生成卷轴「${names}」`
+            : `紫蜡封生效！免费生成卷轴「${names}」`,
+        );
+      } else if (purpleBlocked) {
+        s.showToast(
+          disBonus > 0
+            ? `碎金拆解 +$2！（卷轴槽已满，紫蜡封未生成）`
+            : `卷轴槽已满（最多 ${MAX_CONSUMABLES} 张），紫蜡封无法生成新卷轴`,
+        );
+      } else if (disBonus > 0) {
+        s.showToast('碎金拆解 +$2！');
       }
     },
 
@@ -1442,6 +1559,7 @@ export const useGameStore = create<GameStore>((set, get) => {
             .map(([id]) => id),
         ),
         vouchers: s.vouchers,
+        polychromeJokers: s.polychromeJokers,
       });
 
       const first = result.steps[0];
@@ -1481,7 +1599,8 @@ export const useGameStore = create<GameStore>((set, get) => {
             activeJokerId: null,
             activeSource: null,
             activeKind: null,
-            floatingText: s.playback.result.total > 0 ? `+${s.playback.result.total} 分!` : '0 分',
+            floatingText:
+              s.playback.result.total > 0 ? `+${formatBigNum(s.playback.result.total)} 分!` : '0 分',
             floatingTone: s.playback.result.total > 0 ? 'chips' : 'bad',
             done: true,
           },
@@ -1540,10 +1659,13 @@ export const useGameStore = create<GameStore>((set, get) => {
       const nextDeck = brokenSet.size > 0 ? s.deck.filter((c) => !brokenSet.has(c.uid)) : s.deck;
       const discarded = [...s.discardPile, ...survivingPlayed];
       const inTutorial = s.tutorialStep !== null;
-      const handSize = inTutorial ? HAND_SIZE : getHandSize(s.deckId, s.vouchers, s.challengeId);
+      const handSize = inTutorial
+        ? HAND_SIZE
+        : getHandSize(s.deckId, s.vouchers, s.challengeId, s.handSizeDeltaFromSpectrals);
       const perfectStreak = played.length > 0 && played.every((p) => p.correct) ? s.perfectStreak + 1 : 0;
       const glassBrokenCount = s.glassBrokenCount + result.brokenUids.length;
       const nextRunBestHand = Math.max(s.runBestHand, result.total);
+      const nextLastRank: HandRankId | null = result.rank ? result.rank.id : s.lastPlayedRankId;
 
       if (brokenSet.size > 0) {
         const names = played
@@ -1574,6 +1696,20 @@ export const useGameStore = create<GameStore>((set, get) => {
         const goldCardBonus = goldCardCount * 3 * goldMultiplier;
         const totalEarned = blindReward + handsBonus + interest + goldCardBonus;
         const finalMoney = newMoney + totalEarned;
+
+        // 蓝蜡封：过关时留在手牌中，自动将最后打出的牌型升 +1 级
+        const blueSealCards = kept.filter((c) => c.seal === 'blue');
+        let nextHandLevels = s.handLevels;
+        const blueSealUpgrades: HandRankId[] = [];
+        if (blueSealCards.length > 0) {
+          const upgradeRank: HandRankId = nextLastRank ?? 'unuopa';
+          nextHandLevels = { ...s.handLevels };
+          for (let i = 0; i < blueSealCards.length; i++) {
+            nextHandLevels[upgradeRank] = (nextHandLevels[upgradeRank] ?? 1) + 1;
+            blueSealUpgrades.push(upgradeRank);
+          }
+        }
+
         const roundSummary: RoundSummary = {
           blind: s.blind,
           blindReward,
@@ -1584,6 +1720,7 @@ export const useGameStore = create<GameStore>((set, get) => {
           totalEarned,
           interestBlocked,
           goldMultiplier,
+          ...(blueSealUpgrades.length > 0 ? { blueSealUpgrades } : {}),
         };
 
         // 教程终局通关 -> 毕业证书！
@@ -1593,6 +1730,8 @@ export const useGameStore = create<GameStore>((set, get) => {
           set({
             save: tutSave,
             deck: nextDeck,
+            handLevels: nextHandLevels,
+            lastPlayedRankId: nextLastRank,
             score: newScore,
             money: finalMoney,
             handsLeft,
@@ -1642,6 +1781,8 @@ export const useGameStore = create<GameStore>((set, get) => {
           set({
             save: clearSave,
             deck: nextDeck,
+            handLevels: nextHandLevels,
+            lastPlayedRankId: nextLastRank,
             score: newScore,
             money: finalMoney,
             handsLeft,
@@ -1672,6 +1813,8 @@ export const useGameStore = create<GameStore>((set, get) => {
         set({
           save: clearSave,
           deck: nextDeck,
+          handLevels: nextHandLevels,
+          lastPlayedRankId: nextLastRank,
           score: newScore,
           money: finalMoney,
           handsLeft,
@@ -1705,6 +1848,7 @@ export const useGameStore = create<GameStore>((set, get) => {
           const drawn = drawCards({ draw: s.drawPile, discard: discarded }, HAND_SIZE - kept.length, () => 1, Math.random);
           set({
             deck: nextDeck,
+            lastPlayedRankId: nextLastRank,
             score: newScore,
             money: newMoney,
             perfectStreak,
@@ -1726,12 +1870,13 @@ export const useGameStore = create<GameStore>((set, get) => {
         sfx.lose();
         const lastRunShare = makeShareData(
           { ...s, save, runBestHand: nextRunBestHand },
-          'gameover',
+          s.endless ? 'endless' : 'gameover',
           { score: newScore, bestHand: nextRunBestHand, money: newMoney, deckSize: nextDeck.length },
         );
         set({
           save,
           deck: nextDeck,
+          lastPlayedRankId: nextLastRank,
           score: newScore,
           money: newMoney,
           handsLeft: 0,
@@ -1769,6 +1914,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       set({
         save,
         deck: nextDeck,
+        lastPlayedRankId: nextLastRank,
         score: newScore,
         money: newMoney,
         handsLeft,
@@ -1829,9 +1975,15 @@ export const useGameStore = create<GameStore>((set, get) => {
       const offer = s.shop.jokers[offerIdx];
       if (!offer || offer.sold) return;
       const def = JOKER_BY_ID[offer.id];
-      const cost = priceFor(s, def.price, 'joker');
+      const basePrice = def.price + (offer.isNegative ? 3 : 0);
+      const cost = priceFor(s, basePrice, 'joker');
       const maxJ = maxJokersFor(s);
-      if (s.jokers.length >= maxJ) {
+      if (offer.isNegative) {
+        if (maxJ === 0) {
+          s.showToast('当前挑战锁定 0 小丑槽，无法携带任何小丑！');
+          return;
+        }
+      } else if (s.jokers.length >= maxJ) {
         s.showToast(`小丑槽已满（最多 ${maxJ} 张）`);
         return;
       }
@@ -1841,6 +1993,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       }
       sfx.coin();
       const nextJokers = [...s.jokers, offer.id];
+      const nextNegativeJokers = offer.isNegative ? [...s.negativeJokers, offer.id] : s.negativeJokers;
       const nextShopOffers = s.shop.jokers.map((o, i) => (i === offerIdx ? { ...o, sold: true } : o));
       let save = s.save;
       if (!save.seenJokers.includes(offer.id)) {
@@ -1851,9 +2004,13 @@ export const useGameStore = create<GameStore>((set, get) => {
         save,
         money: s.money - cost,
         jokers: nextJokers,
+        negativeJokers: nextNegativeJokers,
         shop: { ...s.shop, jokers: nextShopOffers },
         tutorialStep: s.tutorialStep === 'shop_jokers' ? 'shop_pack' : s.tutorialStep,
       });
+      if (offer.isNegative) {
+        s.showToast(`负片小丑「${def.zh}」入手！小丑槽上限 +1`);
+      }
       checkAchievements({});
     },
 
@@ -1861,10 +2018,14 @@ export const useGameStore = create<GameStore>((set, get) => {
       const s = get();
       const id = s.jokers[slotIdx];
       if (!id) return;
-      const refund = Math.max(1, Math.floor(JOKER_BY_ID[id].price / 2));
+      const isNegative = s.negativeJokers.includes(id);
+      const isPolychrome = s.polychromeJokers.includes(id);
+      const refund = jokerSellValue(id, isNegative, isPolychrome);
       sfx.coin();
       set({
         jokers: s.jokers.filter((_, i) => i !== slotIdx),
+        negativeJokers: s.negativeJokers.filter((j) => j !== id),
+        polychromeJokers: s.polychromeJokers.filter((j) => j !== id),
         money: s.money + refund,
       });
       s.showToast(`出售 ${JOKER_BY_ID[id].zh}，获得 $${refund}`);
@@ -1989,6 +2150,7 @@ export const useGameStore = create<GameStore>((set, get) => {
           wordId: targetCard.wordId,
           edition: targetCard.edition,
           enhancement: targetCard.enhancement,
+          ...(targetCard.seal ? { seal: targetCard.seal } : {}),
         };
         sfx.xmult();
         set({
@@ -2119,18 +2281,23 @@ export const useGameStore = create<GameStore>((set, get) => {
 
     togglePackPreviewCard(uid) {
       const s = get();
-      if (!s.openPack || s.openPack.packId !== 'rulajpako') return;
+      if (!s.openPack || (s.openPack.packId !== 'rulajpako' && s.openPack.packId !== 'spektrapako')) return;
       if (s.packSelectedUids.includes(uid)) {
         sfx.deselect();
         set({ packSelectedUids: s.packSelectedUids.filter((id) => id !== uid) });
-      } else {
-        if (s.packSelectedUids.length >= 2) {
-          s.showToast('修牌包每次最多选中 2 张词卡（剪刀支持 2 张，其余卷轴选 1 张）');
-          return;
-        }
-        sfx.select();
-        set({ packSelectedUids: [...s.packSelectedUids, uid] });
+        return;
       }
+      if (s.openPack.packId === 'spektrapako') {
+        sfx.select();
+        set({ packSelectedUids: [uid] });
+        return;
+      }
+      if (s.packSelectedUids.length >= 2) {
+        s.showToast('修牌包每次最多选中 2 张词卡（剪刀支持 2 张，其余卷轴选 1 张）');
+        return;
+      }
+      sfx.select();
+      set({ packSelectedUids: [...s.packSelectedUids, uid] });
     },
 
     usePackConsumable(consumableId) {
@@ -2188,6 +2355,7 @@ export const useGameStore = create<GameStore>((set, get) => {
           wordId: targetCard.wordId,
           edition: targetCard.edition,
           enhancement: targetCard.enhancement,
+          ...(targetCard.seal ? { seal: targetCard.seal } : {}),
         };
         sfx.xmult();
         set({
@@ -2222,6 +2390,142 @@ export const useGameStore = create<GameStore>((set, get) => {
         tutorialStep: finishTut,
       });
       s.showToast(`「${getWord(targetCard.wordId).eo}」已升级为${def.zh.replace('卷轴', '')}！`);
+    },
+
+    usePackSpectral(spectralId) {
+      const s = get();
+      if (!s.openPack || s.openPack.packId !== 'spektrapako') return;
+      const def = SPECTRAL_BY_ID[spectralId];
+      if (!def) return;
+
+      if (spectralId === 'ektoplasmo') {
+        const maxJ = maxJokersFor(s);
+        if (maxJ === 0) {
+          s.showToast('当前挑战锁定 0 小丑槽，无法使用灵质负片');
+          return;
+        }
+        const candidates = s.jokers.filter((j) => !s.negativeJokers.includes(j));
+        if (candidates.length === 0) {
+          s.showToast('需要至少 1 张非负片小丑才能触发灵质负片');
+          return;
+        }
+        const curHandSize = getHandSize(s.deckId, s.vouchers, s.challengeId, s.handSizeDeltaFromSpectrals);
+        if (curHandSize <= 4) {
+          s.showToast('手牌上限已达最低值（4 张），无法承受灵质负片代价');
+          return;
+        }
+        const chosen = candidates[Math.floor(Math.random() * candidates.length)];
+        sfx.xmult();
+        set({
+          negativeJokers: [...s.negativeJokers, chosen],
+          handSizeDeltaFromSpectrals: s.handSizeDeltaFromSpectrals - 1,
+          openPack: null,
+          packSelectedUids: [],
+        });
+        s.showToast(`灵质负片生效！「${JOKER_BY_ID[chosen].zh}」转为负片（小丑槽 +1），手牌上限 -1`);
+        return;
+      }
+
+      if (spectralId === 'hekso') {
+        if (s.jokers.length < 1) {
+          s.showToast('至少需要拥有 1 张小丑才能使用虹彩献祭');
+          return;
+        }
+        const nonPoly = s.jokers.filter((j) => !s.polychromeJokers.includes(j));
+        const pool = nonPoly.length > 0 ? nonPoly : s.jokers;
+        const chosen = pool[Math.floor(Math.random() * pool.length)];
+        const destroyedCount = s.jokers.length - 1;
+        sfx.xmult();
+        set({
+          jokers: [chosen],
+          polychromeJokers: [chosen],
+          negativeJokers: s.negativeJokers.includes(chosen) ? [chosen] : [],
+          openPack: null,
+          packSelectedUids: [],
+        });
+        s.showToast(
+          destroyedCount > 0
+            ? `虹彩献祭生效！「${JOKER_BY_ID[chosen].zh}」附魔为多彩（×1.5），摧毁其余 ${destroyedCount} 张小丑！`
+            : `虹彩献祭生效！「${JOKER_BY_ID[chosen].zh}」附魔为多彩（×1.5）！`,
+        );
+        return;
+      }
+
+      if (
+        spectralId === 'dejavuo' ||
+        spectralId === 'tranco' ||
+        spectralId === 'talismano' ||
+        spectralId === 'mediumo'
+      ) {
+        if (s.packSelectedUids.length !== 1) {
+          s.showToast(`请先在下方预览词卡中选中 1 张牌，再使用「${def.zh}」`);
+          return;
+        }
+        const targetUid = s.packSelectedUids[0];
+        const targetCard = s.deck.find((c) => c.uid === targetUid);
+        if (!targetCard) return;
+        const sealMap: Record<'dejavuo' | 'tranco' | 'talismano' | 'mediumo', ActiveCardSeal> = {
+          dejavuo: 'red',
+          tranco: 'blue',
+          talismano: 'gold',
+          mediumo: 'purple',
+        };
+        const seal = sealMap[spectralId];
+        const patch = (list: CardInstance[]) => list.map((c) => (c.uid === targetUid ? { ...c, seal } : c));
+        sfx.xmult();
+        set({
+          deck: patch(s.deck),
+          hand: patch(s.hand),
+          openPack: null,
+          packSelectedUids: [],
+        });
+        s.showToast(`「${getWord(targetCard.wordId).eo}」已盖上【${SEAL_BY_ID[seal].zh}】！`);
+        return;
+      }
+
+      if (spectralId === 'fantomo') {
+        const preview = s.openPack.previewHand;
+        const destroyed =
+          preview.length > 0 && s.deck.length > MIN_DECK_SIZE
+            ? preview[Math.floor(Math.random() * preview.length)]
+            : null;
+        const survivingUids = new Set(
+          preview.filter((c) => !destroyed || c.uid !== destroyed.uid).map((c) => c.uid),
+        );
+        const transform = (list: CardInstance[]) =>
+          list
+            .filter((c) => !destroyed || c.uid !== destroyed.uid)
+            .map((c) => (survivingUids.has(c.uid) ? { ...c, enhancement: 'glass' as CardEnhancement } : c));
+        sfx.xmult();
+        set({
+          deck: transform(s.deck),
+          hand: transform(s.hand),
+          money: s.money + 6,
+          openPack: null,
+          packSelectedUids: [],
+        });
+        s.showToast(
+          destroyed
+            ? `幽灵玻璃化：销毁「${getWord(destroyed.wordId).eo}」，其余 ${survivingUids.size} 张化为玻璃卡并 +$6！`
+            : `幽灵玻璃化：${survivingUids.size} 张词卡化为玻璃卡并 +$6！`,
+        );
+        checkAchievements({});
+        return;
+      }
+
+      if (spectralId === 'nigra-truo') {
+        const nextHandLevels: Record<HandRankId, number> = { ...s.handLevels };
+        for (const r of RANK_ORDER) {
+          nextHandLevels[r] = (nextHandLevels[r] ?? 1) + 1;
+        }
+        sfx.clear();
+        set({
+          handLevels: nextHandLevels,
+          openPack: null,
+          packSelectedUids: [],
+        });
+        s.showToast('黑洞奇点坍缩！全部 10 种牌型永久 +1 级！');
+      }
     },
 
     skipOpenPack() {

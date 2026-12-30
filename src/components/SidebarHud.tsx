@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useGameStore } from '@/engine/runStore';
-import { BOSSES, MAX_ANTE } from '@/engine/blinds';
+import { BOSSES, MAX_ANTE, endlessTierName } from '@/engine/blinds';
+import { computeFlameLevel, formatBigNum, formatMult } from '@/engine/formatNum';
 import { evaluateHand } from '@/engine/evaluateHand';
 import { getLeveledRank } from '@/data/planets';
 import { getWord } from '@/data/vocab';
@@ -13,6 +14,7 @@ import { ZamenhofCompanion } from './ZamenhofCompanion';
 
 export function SidebarHud() {
   const ante = useGameStore((s) => s.ante);
+  const endless = useGameStore((s) => s.endless);
   const blindIndex = useGameStore((s) => s.blindIndex);
   const blind = useGameStore((s) => s.blind);
   const score = useGameStore((s) => s.score);
@@ -82,14 +84,8 @@ export function SidebarHud() {
   const pct = Math.min(100, Math.max(0, (score / Math.max(1, blind.target)) * 100));
   const liveProd = Math.floor(displayChips * displayMult);
   const isScoringLive = Boolean(playback && liveProd > 0);
-  const flameLevel =
-    isScoringLive && !lowPower
-      ? liveProd >= blind.target * 2 || liveProd >= 1200
-        ? 2
-        : liveProd >= blind.target || liveProd >= 400
-          ? 1
-          : 0
-      : 0;
+  const flameLevel = isScoringLive ? computeFlameLevel(liveProd, blind.target, endless, lowPower) : 0;
+  const isEndlessBanner = endless || ante > MAX_ANTE;
 
   const rolledScore = useRollingNumber(score, 280, lowPower);
   const rolledChips = useRollingNumber(displayChips, 220, lowPower);
@@ -168,10 +164,13 @@ export function SidebarHud() {
         </div>
       )}
 
-      <div className={`blind-banner ${blind.kind === 'boss' ? 'boss' : ''}`}>
+      <div className={`blind-banner ${blind.kind === 'boss' ? 'boss' : ''} ${isEndlessBanner ? 'endless-banner' : ''}`}>
         <div className="blind-tag">
           ANTE {ante > MAX_ANTE ? `${ante} (∞)` : `${ante}/${MAX_ANTE}`} · ROUND {blindIndex + 1}/3
         </div>
+        {isEndlessBanner && (
+          <div className="endless-tier-pill">∞ {endlessTierName(ante, lang)}</div>
+        )}
         <div className="blind-title">
           {lang === 'zh'
             ? blind.zh
@@ -192,7 +191,7 @@ export function SidebarHud() {
       <div className="target-box">
         <div className="target-row">
           <span>{tr(lang, 'targetScore')}</span>
-          <span className="target-num">{blind.target}</span>
+          <span className="target-num">{formatBigNum(blind.target)}</span>
         </div>
         <div className="target-row" style={{ marginTop: 4 }}>
           <span>{tr(lang, 'currentScore')}</span>
@@ -200,7 +199,7 @@ export function SidebarHud() {
             key={scoreSurge > 0 ? `score-${scoreSurge}` : 'score-0'}
             className={`score-num ${scoreSurge > 0 && !lowPower ? 'score-surge' : ''}`}
           >
-            {rolledScore}
+            {formatBigNum(rolledScore)}
           </span>
         </div>
         <div className="progress-track">
@@ -213,9 +212,17 @@ export function SidebarHud() {
 
       <div
         data-fx-id="calc-box"
-        className={`calc-box ${playback && !playback.done ? 'hot' : ''} ${flameLevel === 2 ? 'flame-blue' : flameLevel === 1 ? 'flame-orange' : ''}`}
+        className={`calc-box ${playback && !playback.done ? 'hot' : ''} ${
+          flameLevel === 3
+            ? 'flame-violet'
+            : flameLevel === 2
+              ? 'flame-blue'
+              : flameLevel === 1
+                ? 'flame-orange'
+                : ''
+        }`}
       >
-        {flameLevel > 0 && <div className="calc-flames" style={{ opacity: 0.42 }} aria-hidden />}
+        {flameLevel > 0 && <div className="calc-flames" style={{ opacity: flameLevel === 3 ? 0.62 : 0.42 }} aria-hidden />}
         <div className="calc-rank-name">
           {rankTitle}
           {activeLevel > 1 && (
@@ -230,19 +237,23 @@ export function SidebarHud() {
             key={`c-${chipsHit}`}
             className={`pill-chips ${chipsHit > 0 && !lowPower ? 'pill-hit-chips' : playback ? 'pill-bump' : ''}`}
           >
-            {rolledChips}
+            {formatBigNum(rolledChips)}
           </div>
           <span className="pill-x">×</span>
           <div
             key={`m-${multHit}`}
             className={`pill-mult ${multHit > 0 && !lowPower ? 'pill-hit-mult' : playback ? 'pill-bump' : ''}`}
           >
-            {rolledMult}
+            {formatMult(rolledMult)}
           </div>
         </div>
         {isScoringLive && (
-          <div className={`calc-live-total num ${flameLevel === 2 ? 'mega' : flameLevel === 1 ? 'blaze' : ''}`}>
-            = {rolledProd}
+          <div
+            className={`calc-live-total num ${
+              flameLevel === 3 ? 'supernova' : flameLevel === 2 ? 'mega' : flameLevel === 1 ? 'blaze' : ''
+            }`}
+          >
+            = {formatBigNum(rolledProd)}
           </div>
         )}
       </div>

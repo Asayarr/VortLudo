@@ -52,6 +52,8 @@ export interface ScoreParams {
   lapsedWordIds?: ReadonlySet<string>;
   /** 已购买的永久优惠券 */
   vouchers?: VoucherId[];
+  /** 已附魔多彩镀层（×1.5 倍率）的小丑列表 */
+  polychromeJokers?: JokerId[];
 }
 
 export function cardChips(word: WordEntry): number {
@@ -79,6 +81,7 @@ export function scoreHand({
   discardsLeft = 1,
   lapsedWordIds,
   vouchers = [],
+  polychromeJokers = [],
 }: ScoreParams): ScoreResult {
   const steps: ScoreStep[] = [];
   const brokenUids: string[] = [];
@@ -113,6 +116,7 @@ export function scoreHand({
     if (p.word.theme === 'socia' && has('ks-volontulo')) triggers += 1;
     if (has('ig') && p.word.parts.length >= 3) triggers += 1;
     if (has('bo') && p.card.uid === lastScoringUid) triggers += 2;
+    if (p.card.seal === 'red') triggers += 1;
     firstScoringSeen = true;
 
     for (let t = 0; t < triggers; t++) {
@@ -144,6 +148,11 @@ export function scoreHand({
       } else if (p.card.edition === 'polychrome') {
         mult = round2(mult * 1.5);
         push({ kind: 'edition', source: 'played', uid: p.card.uid, text: '多彩 ×1.5', tone: 'xmult' });
+      }
+
+      if (p.card.seal === 'gold') {
+        money += 3;
+        push({ kind: 'seal', source: 'played', uid: p.card.uid, text: '金蜡封 +$3', tone: 'money' });
       }
 
       for (const j of jokers) {
@@ -181,14 +190,19 @@ export function scoreHand({
     }
   }
 
-  // 留在手牌中的钢铁卡：从左到右弹跳触发 ×1.5 倍率
+  // 留在手牌中的钢铁卡：从左到右弹跳触发 ×1.5 倍率（红蜡封可额外重触发）
   if (rank && heldInHand.length > 0) {
     for (const hc of heldInHand) {
       if (hc.enhancement === 'steel') {
-        const steelTriggers = 1 + (has('igx') ? 1 : 0);
+        const hasIgx = has('igx');
+        const hasRedSeal = hc.seal === 'red';
+        const steelTriggers = 1 + (hasIgx ? 1 : 0) + (hasRedSeal ? 1 : 0);
         for (let t = 0; t < steelTriggers; t++) {
           mult = round2(mult * 1.5);
-          push({ kind: 'held', source: 'hand', uid: hc.uid, text: t > 0 ? '钢铁共鸣 ×1.5' : '钢铁 ×1.5', tone: 'xmult' });
+          const isSealRetrigger = hasRedSeal && t === steelTriggers - 1;
+          const text =
+            t === 0 ? '钢铁 ×1.5' : isSealRetrigger ? '红蜡封·钢铁 ×1.5' : '钢铁共鸣 ×1.5';
+          push({ kind: 'held', source: 'hand', uid: hc.uid, text, tone: 'xmult' });
         }
       }
     }
@@ -324,6 +338,10 @@ export function scoreHand({
         }
       }
       if (tone) push({ kind: 'joker', source: 'joker', jokerId: j, text, tone });
+      if (polychromeJokers.includes(j)) {
+        mult = round2(mult * 1.5);
+        push({ kind: 'joker', source: 'joker', jokerId: j, text: '多彩小丑 ×1.5', tone: 'xmult' });
+      }
     }
 
     if (vouchers.includes('stela-observatorio')) {

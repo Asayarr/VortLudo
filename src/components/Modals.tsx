@@ -12,6 +12,7 @@ import { DECK_BY_ID } from '@/data/decks';
 import { STAKE_BY_ID } from '@/data/stakes';
 import { CHALLENGE_BY_ID } from '@/data/challenges';
 import { tr } from '@/i18n/strings';
+import { formatBigNum } from '@/engine/formatNum';
 import type { Lang } from '@/types/game';
 import { useRollingNumber } from '@/motion/useRollingNumber';
 
@@ -351,7 +352,7 @@ export function SettingsModal() {
           }}
         >
           <div>累计开局：{stats.runs} 次</div>
-          <div>最高单手：{stats.bestHand} 分</div>
+          <div>最高单手：{formatBigNum(stats.bestHand)} 分</div>
           <div>累计答题：{stats.answered} 题</div>
           <div>总正确率：{acc}%</div>
         </div>
@@ -372,6 +373,8 @@ export function RoundOverlays() {
   const score = useGameStore((s) => s.score);
   const blind = useGameStore((s) => s.blind);
   const ante = useGameStore((s) => s.ante);
+  const endless = useGameStore((s) => s.endless);
+  const handLevels = useGameStore((s) => s.handLevels);
   const lang = useGameStore((s) => s.save.settings.lang);
   const lowPower = useGameStore((s) => s.save.settings.lowPower);
   const openShop = useGameStore((s) => s.openShop);
@@ -495,6 +498,25 @@ export function RoundOverlays() {
               <span>本轮共获得：</span>
               <span className="num">+${displayedTotal}</span>
             </div>
+            {summary.blueSealUpgrades && summary.blueSealUpgrades.length > 0 && (
+              <div className="cashout-blue-seal-list">
+                {summary.blueSealUpgrades.map((rankId, i) => {
+                  const lv = handLevels[rankId] ?? 1;
+                  const r = getLeveledRank(rankId, lv);
+                  const rankName = lang === 'zh' ? r.zh : r.name;
+                  return (
+                    <div key={`${rankId}-${i}`} className="cashout-blue-seal-row">
+                      <span>
+                        {tr(lang, 'blueSealTriggered')}：{rankName}
+                      </span>
+                      <span className="num">
+                        {lang === 'en' ? `Lv.${lv}!` : lang === 'eo' ? `Nv.${lv}!` : `升至 Lv.${lv}!`}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
           <button className="px-btn gold" style={{ marginTop: 16, width: '100%' }} onClick={openShop}>
             前往词缀商店 ▶
@@ -569,10 +591,10 @@ export function RoundOverlays() {
           </div>
           <div style={{ fontSize: 13, color: '#b4bec7', marginBottom: 14 }}>
             {lang === 'en'
-              ? `Final blind score ${score} / ${blind.target}. Share your pixel run card, enter Endless mode, or start a new run!`
+              ? `Final blind score ${formatBigNum(score)} / ${formatBigNum(blind.target)}. Share your pixel run card, enter Endless mode, or start a new run!`
               : lang === 'eo'
-                ? `Fina poentaro ${score} / ${blind.target}. Kundividu vian raporton, daŭrigu senfine aŭ komencu novan ludon!`
-                : `最终盲注得分 ${score} / ${blind.target}。你可以生成像素战报卡分享、进入无尽模式，或开启新牌局！`}
+                ? `Fina poentaro ${formatBigNum(score)} / ${formatBigNum(blind.target)}. Kundividu vian raporton, daŭrigu senfine aŭ komencu novan ludon!`
+                : `最终盲注得分 ${formatBigNum(score)} / ${formatBigNum(blind.target)}。你可以生成像素战报卡分享、进入无尽模式，或开启新牌局！`}
           </div>
           {challengeDef ? (
             <div className="clear-stamp challenge-clear-stamp" data-testid="challenge-clear-stamp">
@@ -631,17 +653,26 @@ export function RoundOverlays() {
       <div className="modal-backdrop modal-backdrop-enter">
         <div className="px-panel modal-box modal-box-enter" style={{ textAlign: 'center', maxWidth: 460 }}>
           <div style={{ fontSize: 32, fontWeight: 700, color: '#ff4542' }}>LUDO FINITA</div>
+          {endless && (
+            <div className="endless-milestone-banner">
+              {lang === 'en'
+                ? `∞ ENDLESS MILESTONE · Reached Ante ${ante}`
+                : lang === 'eo'
+                  ? `∞ SENFINA REĜIMO · Atingis Ante ${ante}`
+                  : `∞ SENFINA REĜIMO · 抵达 Ante ${ante}`}
+            </div>
+          )}
           {challengeDef && (
             <div className="run-badge-row" style={{ justifyContent: 'center', marginTop: 6 }}>
               <span style={{ color: challengeDef.accent }}>† {challengeDef.glyph} {chLabel}</span>
             </div>
           )}
-          <div style={{ fontSize: 15, margin: '8px 0 14px' }}>
+          <div className="num" style={{ fontSize: 15, margin: '8px 0 14px' }}>
             {lang === 'en'
-              ? `Defeated at Ante ${ante} · ${blind.kind === 'small' ? 'Small Blind' : blind.kind === 'big' ? 'Big Blind' : blind.name} (${score} / ${blind.target})`
+              ? `Defeated at Ante ${ante} · ${blind.kind === 'small' ? 'Small Blind' : blind.kind === 'big' ? 'Big Blind' : blind.name} (${formatBigNum(score)} / ${formatBigNum(blind.target)})`
               : lang === 'eo'
-                ? `Malvenko ĉe Ante ${ante} · ${blind.name} (${score} / ${blind.target})`
-                : `倒在 Ante ${ante} · ${blind.zh}（${score} / ${blind.target} 分）`}
+                ? `Malvenko ĉe Ante ${ante} · ${blind.name} (${formatBigNum(score)} / ${formatBigNum(blind.target)})`
+                : `倒在 Ante ${ante} · ${blind.zh}（${formatBigNum(score)} / ${formatBigNum(blind.target)} 分）`}
           </div>
           <div style={{ fontSize: 12, color: '#b4bec7', marginBottom: 16 }}>
             {lang === 'en'

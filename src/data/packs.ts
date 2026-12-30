@@ -4,9 +4,11 @@ import type {
   CardEdition,
   CardEnhancement,
   CardInstance,
+  CardSeal,
   ConsumableId,
   HandRankId,
   JokerId,
+  SpectralId,
   Theme,
   VoucherId,
   WordEntry,
@@ -14,6 +16,7 @@ import type {
 import { JOKERS } from './jokers';
 import { PLANETS } from './planets';
 import { CONSUMABLES } from './consumables';
+import { ACTIVE_SEALS } from './seals';
 import { shuffle, type Rng } from '@/engine/deck';
 
 export const BOOSTER_PACKS: BoosterPackDef[] = [
@@ -53,6 +56,15 @@ export const BOOSTER_PACKS: BoosterPackDef[] = [
     price: 4,
     accent: '#c482ff',
   },
+  {
+    id: 'spektrapako',
+    glyph: '◈',
+    eo: 'Spektrapako',
+    zh: '幽灵秘典包',
+    desc: '3 选 1 高风险幽灵秘典：盖蜡封、负片+1槽、虹彩献祭或黑洞全升！',
+    price: 6,
+    accent: '#00e5ff',
+  },
 ];
 
 export const BOOSTER_PACK_BY_ID: Record<BoosterPackId, BoosterPackDef> = Object.fromEntries(
@@ -63,7 +75,8 @@ export type OpenPackState =
   | { packId: 'vortpako'; cards: CardInstance[] }
   | { packId: 'jokerpako'; jokers: JokerId[] }
   | { packId: 'planedpako'; planets: HandRankId[] }
-  | { packId: 'rulajpako'; consumables: ConsumableId[]; previewHand: CardInstance[] };
+  | { packId: 'rulajpako'; consumables: ConsumableId[]; previewHand: CardInstance[] }
+  | { packId: 'spektrapako'; spectrals: SpectralId[]; previewHand: CardInstance[] };
 
 /** 每次商店随机刷出 2 枚不同类型的密封补充包 */
 export function rollShopPacks(rng: Rng = Math.random): BoosterPackId[] {
@@ -77,6 +90,8 @@ export function rollShopPacks(rng: Rng = Math.random): BoosterPackId[] {
 const PACK_ENHANCEMENTS: CardEnhancement[] = ['glass', 'steel', 'gold', 'lucky'];
 const PACK_EDITIONS: CardEdition[] = ['foil', 'holo', 'polychrome'];
 const SCULPT_SCROLLS: ConsumableId[] = ['forvisilo', 'vitro', 'stalo', 'oro'];
+const SEAL_SPECTRALS: SpectralId[] = ['dejavuo', 'tranco', 'talismano', 'mediumo'];
+const COMMON_NON_SEL_SPECTRALS: SpectralId[] = ['ektoplasmo', 'hekso', 'fantomo'];
 
 export interface OpenPackParams {
   packId: BoosterPackId;
@@ -128,6 +143,24 @@ export function generatePackContent({
     return { packId: 'rulajpako', consumables, previewHand };
   }
 
+  if (packId === 'spektrapako') {
+    // 3 选 1 幽灵秘典：保底 1 张蜡封秘典 + 1 张非选卡高风险/奇点秘典（黑洞约 15% 概率出现）
+    const sealPick = shuffle(SEAL_SPECTRALS, rng)[0];
+    const includeBlackHole = rng() < 0.15;
+    const nonSelPool: SpectralId[] = includeBlackHole
+      ? ['nigra-truo', ...shuffle(COMMON_NON_SEL_SPECTRALS, rng)]
+      : shuffle(COMMON_NON_SEL_SPECTRALS, rng);
+    const nonSelPick = nonSelPool[0];
+    const remainingPool: SpectralId[] = [
+      ...SEAL_SPECTRALS.filter((id) => id !== sealPick),
+      ...COMMON_NON_SEL_SPECTRALS.filter((id) => id !== nonSelPick),
+    ];
+    const thirdPick = shuffle(remainingPool, rng)[0];
+    const spectrals = shuffle([sealPick, nonSelPick, thirdPick], rng);
+    const previewHand = shuffle(deck, rng).slice(0, Math.min(5, deck.length));
+    return { packId: 'spektrapako', spectrals, previewHand };
+  }
+
   // vortpako：词族补充包（4 选 1，偏向补齐当前牌库已有的词根家族！）
   const ownedIds = new Set(deck.map((c) => c.wordId));
   const wordById = new Map(allVocab.map((w) => [w.id, w]));
@@ -156,6 +189,7 @@ export function generatePackContent({
   for (const w of sameRootNew.slice(0, 2)) add(w);
   for (const w of [...sameRootNew.slice(2), ...themeNew, ...fallback]) add(w);
 
+  const sealChance = boosted ? 0.22 : 0.12;
   const cards: CardInstance[] = chosenWords.map((w, idx) => {
     let edition: CardEdition = 'base';
     let enhancement: CardEnhancement = 'none';
@@ -168,7 +202,11 @@ export function generatePackContent({
         edition = er < 0.55 ? PACK_EDITIONS[0] : er < 0.88 ? PACK_EDITIONS[1] : PACK_EDITIONS[2];
       }
     }
-    return { uid: nextUid(), wordId: w.id, edition, enhancement };
+    const seal: CardSeal | undefined =
+      rng() < sealChance ? ACTIVE_SEALS[Math.floor(rng() * ACTIVE_SEALS.length)] : undefined;
+    return seal
+      ? { uid: nextUid(), wordId: w.id, edition, enhancement, seal }
+      : { uid: nextUid(), wordId: w.id, edition, enhancement };
   });
 
   return { packId: 'vortpako', cards };

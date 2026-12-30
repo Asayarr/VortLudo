@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type PointerEvent as ReactPointerEvent,
+} from 'react';
 import { BackdropPalette, useGameEffects } from './hooks';
 import { CrtOverlay, SwirlBackground } from './components/Backdrop';
 import { FxCanvas } from './components/FxCanvas';
@@ -19,6 +27,8 @@ import { DeckModal } from './components/DeckModal';
 import { TutorialBanner } from './components/TutorialBanner';
 import { ACHIEVEMENT_BY_ID } from './data/achievements';
 import { ZAMENHOF_SKIN_BY_ID } from './data/zamenhofSkins';
+import { sfx } from './audio/sfx';
+import { computeFlameLevel } from './engine/formatNum';
 import { useGameStore } from './engine/runStore';
 import { isTutorialHighlightedCard } from './engine/tutorial';
 import { tr } from './i18n/strings';
@@ -26,10 +36,27 @@ import { computeFanSlot, scoringStepDelayMs } from './motion/spring';
 import { emitFx, subscribeFx } from './motion/fxBus';
 import { useFlipLayout } from './motion/useFlipLayout';
 
+interface HandDragVisual {
+  uid: string;
+  dx: number;
+  tiltDeg: number;
+  targetIdx: number | null;
+}
+
+interface HandDragSession {
+  uid: string;
+  pointerId: number;
+  startClientX: number;
+  lastClientX: number;
+  grabOffsetX: number;
+  active: boolean;
+}
+
 export function App() {
   useGameEffects();
   const phase = useGameStore((s) => s.phase);
   const blind = useGameStore((s) => s.blind);
+  const endless = useGameStore((s) => s.endless);
   const settings = useGameStore((s) => s.save.settings);
   const hand = useGameStore((s) => s.hand);
   const selected = useGameStore((s) => s.selected);
@@ -47,45 +74,46 @@ export function App() {
   const startPlay = useGameStore((s) => s.startPlay);
   const discardSelected = useGameStore((s) => s.discardSelected);
   const toggleSort = useGameStore((s) => s.toggleSort);
+  const reorderHand = useGameStore((s) => s.reorderHand);
   const toggleScoreSpeed = useGameStore((s) => s.toggleScoreSpeed);
   const tickScoringStep = useGameStore((s) => s.tickScoringStep);
   const finishScoring = useGameStore((s) => s.finishScoring);
 
   const stageRef = useRef<HTMLElement | null>(null);
   const handFanRef = useRef<HTMLDivElement | null>(null);
+  const handRef = useRef(hand);
+  handRef.current = hand;
+  const handDragSessionRef = useRef<HandDragSession | null>(null);
+  const suppressClickUidRef = useRef<string | null>(null);
   const discardTimerRef = useRef<number | null>(null);
   const seenCardUidsRef = useRef<Set<string>>(new Set());
 
   const [hoveredHandIdx, setHoveredHandIdx] = useState<number | null>(null);
   const [discardingUids, setDiscardingUids] = useState<string[]>([]);
+  const [handDragVisual, setHandDragVisual] = useState<HandDragVisual | null>(null);
 
   const palette = BackdropPalette(phase, blind.kind);
   const bottomCards = playback ? playback.heldHand : hand;
   const isDiscarding = discardingUids.length > 0;
+  const canDragHand = phase === 'play' && !playback && !isDiscarding;
 
-  // 计算实时爆分火焰等级 & 背景旋涡热度（与 SidebarHud 保持一致）
+  // 计算实时爆分火焰等级 & 背景旋涡热度（与 SidebarHud 保持一致，含 Tier-3 超新星紫焰）
   const liveProd = playback ? Math.floor(playback.displayChips * playback.displayMult) : 0;
-  const isScoringLive = Boolean(playback && liveProd > 0);
-  const flameLevel: 0 | 1 | 2 =
-    isScoringLive && !settings.lowPower
-      ? liveProd >= blind.target * 2 || liveProd >= 1200
-        ? 2
-        : liveProd >= blind.target || liveProd >= 400
-          ? 1
-          : 0
-      : 0;
+  const flameLevel = computeFlameLevel(liveProd, blind.target, endless, settings.lowPower);
 
   const swirlIntensity = settings.lowPower
     ? 0
-    : flameLevel === 2
-      ? 1.55
-      : flameLevel === 1
-        ? 1.05
-        : playback && !playback.done
-          ? 0.45 + Math.min(0.45, Math.max(0, playback.stepIndex) * 0.06)
-          : phase !== 'title' && blind.kind === 'boss'
-            ? 0.28
-            : 0;
+    : flameLevel === 3
+      ? 1.95
+      : flameLevel === 2
+        ? 1.55
+        : flameLevel === 1
+          ? 1.05
+          : playback && !playback.done
+            ? 0.45 + Math.min(0.45, Math.max(0, playback.stepIndex) * 0.06)
+            : phase !== 'title' && blind.kind === 'boss'
+              ? 0.28
+              : 0;
 
   // 新发手牌错峰延迟（仅新进手牌触发发牌弧线，排序不重播发牌动画）
   const dealDelayMap = useMemo(() => {
@@ -138,12 +166,132 @@ export function App() {
     };
   }, []);
 
-  // 手牌排序 / 出牌收拢 / 补牌 FLIP 丝滑滑移
+  // 手牌排序 / 出牌收拢 / 拖拽换位 / 补牌 FLIP 丝滑滑移
   const handOrderKey = bottomCards.map((c) => c.uid).join(',');
-  useFlipLayout(handFanRef, [handOrderKey, Boolean(playback)], {
+  useFlipLayout(handFanRef, [handOrderKey, Boolean(playback), handDragVisual?.uid ?? ''], {
     disabled: settings.lowPower || isDiscarding,
     durationMs: 280,
   });
+
+  // 不可交互阶段立即终止手牌拖拽状态
+  useEffect(() => {
+    if (!canDragHand && handDragSessionRef.current) {
+      handDragSessionRef.current = null;
+      setHandDragVisual(null);
+    }
+  }, [canDragHand]);
+
+  // 手牌指针拖拽换位（>8px 触发拖拽，屏蔽拖拽释放后的误点选；<=8px 正常点击选中）
+  useEffect(() => {
+    const onPointerMove = (e: PointerEvent) => {
+      const sess = handDragSessionRef.current;
+      const fanEl = handFanRef.current;
+      if (!sess || !fanEl || e.pointerId !== sess.pointerId) return;
+
+      if (!sess.active) {
+        if (Math.abs(e.clientX - sess.startClientX) <= 8) return;
+        sess.active = true;
+        sess.lastClientX = e.clientX;
+        suppressClickUidRef.current = sess.uid;
+        setHoveredHandIdx(null);
+      }
+
+      const currentHand = handRef.current;
+      const curIdx = currentHand.findIndex((c) => c.uid === sess.uid);
+      if (curIdx < 0) return;
+
+      const slotEls = Array.from(fanEl.querySelectorAll<HTMLElement>('.hand-flip-slot'));
+      const curEl = slotEls[curIdx];
+      if (!curEl) return;
+
+      const offsetParent = (curEl.offsetParent as HTMLElement | null) ?? fanEl;
+      const parentRect = offsetParent.getBoundingClientRect();
+      const pointerXInParent = e.clientX - parentRect.left + offsetParent.scrollLeft;
+      const naturalCenterX = curEl.offsetLeft + curEl.offsetWidth / 2;
+      const draggedCenterX = pointerXInParent - sess.grabOffsetX;
+
+      const vx = e.clientX - sess.lastClientX;
+      sess.lastClientX = e.clientX;
+      const tiltDeg = Math.max(-14, Math.min(14, vx * 0.85));
+
+      let targetIdx: number | null = null;
+      if (curIdx > 0) {
+        const prevEl = slotEls[curIdx - 1];
+        const prevCenter = prevEl.offsetLeft + prevEl.offsetWidth / 2;
+        if (draggedCenterX < prevCenter) {
+          reorderHand(curIdx, curIdx - 1);
+          const dxAfter = draggedCenterX - prevCenter;
+          setHandDragVisual({ uid: sess.uid, dx: dxAfter, tiltDeg, targetIdx: null });
+          return;
+        }
+        if (draggedCenterX < (naturalCenterX + prevCenter) / 2) {
+          targetIdx = curIdx - 1;
+        }
+      }
+
+      if (curIdx < slotEls.length - 1) {
+        const nextEl = slotEls[curIdx + 1];
+        const nextCenter = nextEl.offsetLeft + nextEl.offsetWidth / 2;
+        if (draggedCenterX > nextCenter) {
+          reorderHand(curIdx, curIdx + 1);
+          const dxAfter = draggedCenterX - nextCenter;
+          setHandDragVisual({ uid: sess.uid, dx: dxAfter, tiltDeg, targetIdx: null });
+          return;
+        }
+        if (draggedCenterX > (naturalCenterX + nextCenter) / 2) {
+          targetIdx = curIdx + 1;
+        }
+      }
+
+      const dx = draggedCenterX - naturalCenterX;
+      setHandDragVisual({ uid: sess.uid, dx, tiltDeg, targetIdx });
+    };
+
+    const onPointerEnd = (e: PointerEvent) => {
+      const sess = handDragSessionRef.current;
+      if (!sess || e.pointerId !== sess.pointerId) return;
+      const wasActive = sess.active;
+      const endedUid = sess.uid;
+      handDragSessionRef.current = null;
+      setHandDragVisual(null);
+      if (wasActive) {
+        sfx.click();
+        window.requestAnimationFrame(() => {
+          if (suppressClickUidRef.current === endedUid) {
+            suppressClickUidRef.current = null;
+          }
+        });
+      }
+    };
+
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerEnd);
+    window.addEventListener('pointercancel', onPointerEnd);
+    return () => {
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerEnd);
+      window.removeEventListener('pointercancel', onPointerEnd);
+    };
+  }, [reorderHand]);
+
+  const handleHandSlotPointerDown = (uid: string, e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!canDragHand) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const slotEl = e.currentTarget;
+    const offsetParent = (slotEl.offsetParent as HTMLElement | null) ?? handFanRef.current;
+    const parentRect = offsetParent ? offsetParent.getBoundingClientRect() : { left: 0 };
+    const scrollLeft = offsetParent ? offsetParent.scrollLeft : 0;
+    const pointerXInParent = e.clientX - parentRect.left + scrollLeft;
+    const naturalCenterX = slotEl.offsetLeft + slotEl.offsetWidth / 2;
+    handDragSessionRef.current = {
+      uid,
+      pointerId: e.pointerId,
+      startClientX: e.clientX,
+      lastClientX: e.clientX,
+      grabOffsetX: pointerXInParent - naturalCenterX,
+      active: false,
+    };
+  };
 
   // 舞台 GPU 衰减震屏（通过 CSS 变量驱动，彻底告别 <main key=...> 重挂载闪烁！）
   useEffect(() => {
@@ -239,10 +387,14 @@ export function App() {
           type: 'burst',
           tone: flameLevel >= 1 ? 'xmult' : 'chips',
           selector: '[data-fx-id="calc-box"]',
-          count: flameLevel >= 2 ? 26 : 16,
+          count: flameLevel >= 3 ? 34 : flameLevel >= 2 ? 26 : 16,
         });
         if (flameLevel >= 1) {
-          emitFx({ type: 'shake', intensity: flameLevel === 2 ? 0.92 : 0.55, durationMs: 240 });
+          emitFx({
+            type: 'shake',
+            intensity: flameLevel >= 3 ? 1.15 : flameLevel === 2 ? 0.92 : 0.55,
+            durationMs: flameLevel >= 3 ? 300 : 240,
+          });
         }
       }
       return;
@@ -414,6 +566,13 @@ export function App() {
                         ) : (
                           `已选 ${selected.length} 张牌 · 按 Space 出牌答题，或按 D 弃牌换新`
                         )}
+                        <div style={{ marginTop: 4, fontSize: 11, color: 'rgba(244,239,226,0.48)' }}>
+                          {settings.lang === 'en'
+                            ? 'Drag cards to reorder scoring'
+                            : settings.lang === 'eo'
+                              ? 'Trenu kartojn por reordigi'
+                              : '支持拖拽手牌调整计分顺序'}
+                        </div>
                       </div>
                     )}
                   </section>
@@ -421,10 +580,15 @@ export function App() {
                   <section className="hand-zone">
                     <div ref={handFanRef} className="hand-fan" data-hand-count={bottomCards.length}>
                       {bottomCards.map((card, i) => {
+                        const isDragging = handDragVisual?.uid === card.uid;
+                        const isDropTarget =
+                          handDragVisual !== null &&
+                          handDragVisual.uid !== card.uid &&
+                          handDragVisual.targetIdx === i;
                         const slot = computeFanSlot(
                           i,
                           bottomCards.length,
-                          playback || isDiscarding ? null : hoveredHandIdx,
+                          playback || isDiscarding || handDragVisual !== null ? null : hoveredHandIdx,
                         );
                         const isSelected = !playback && selected.includes(card.uid);
                         const isHeldTrigger = Boolean(
@@ -435,15 +599,30 @@ export function App() {
                         );
                         const isDimmed = Boolean(playback && !isHeldTrigger);
                         const isCardDiscarding = discardingUids.includes(card.uid);
+                        const slotStyle: CSSProperties | undefined = isDragging
+                          ? {
+                              transform: `translate3d(${handDragVisual.dx}px, -10px, 0) rotate(${handDragVisual.tiltDeg}deg) scale(1.06)`,
+                              zIndex: 60,
+                              cursor: 'grabbing',
+                            }
+                          : canDragHand
+                            ? { cursor: 'grab' }
+                            : undefined;
                         return (
                           <div
                             key={card.uid}
-                            data-flip-key={card.uid}
+                            data-flip-key={isDragging ? undefined : card.uid}
+                            style={slotStyle}
+                            onPointerDown={
+                              canDragHand ? (e) => handleHandSlotPointerDown(card.uid, e) : undefined
+                            }
                             className={[
                               'hand-flip-slot',
                               isSelected ? 'is-selected' : '',
                               isHeldTrigger ? 'is-active-score' : '',
                               isCardDiscarding ? 'is-discarding' : '',
+                              isDragging ? 'is-hand-dragging' : '',
+                              isDropTarget ? 'is-hand-drop-target' : '',
                             ]
                               .filter(Boolean)
                               .join(' ')}
@@ -454,6 +633,7 @@ export function App() {
                               activeScore={isHeldTrigger}
                               dimmed={isDimmed}
                               discarding={isCardDiscarding}
+                              dragging={isDragging}
                               dealDelayMs={dealDelayMap.get(card.uid)}
                               lowPower={settings.lowPower}
                               fxId={`hand-card-${card.uid}`}
@@ -473,7 +653,7 @@ export function App() {
                               fanOffsetY={slot.offsetY}
                               hoverNudgeX={slot.nudgeX}
                               onHoverChange={
-                                playback || isDiscarding
+                                playback || isDiscarding || handDragVisual !== null
                                   ? undefined
                                   : (hovering) =>
                                       setHoveredHandIdx((prev) =>
@@ -481,7 +661,15 @@ export function App() {
                                       )
                               }
                               onClick={
-                                playback || isDiscarding ? undefined : () => toggleSelect(card.uid)
+                                playback || isDiscarding
+                                  ? undefined
+                                  : () => {
+                                      if (suppressClickUidRef.current === card.uid) {
+                                        suppressClickUidRef.current = null;
+                                        return;
+                                      }
+                                      toggleSelect(card.uid);
+                                    }
                               }
                             />
                           </div>

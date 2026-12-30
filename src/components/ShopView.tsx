@@ -13,6 +13,7 @@ export function ShopView() {
   const shop = useGameStore((s) => s.shop);
   const money = useGameStore((s) => s.money);
   const jokersCount = useGameStore((s) => s.jokers.length);
+  const negativeJokers = useGameStore((s) => s.negativeJokers);
   const consumablesCount = useGameStore((s) => s.consumables.length);
   const handLevels = useGameStore((s) => s.handLevels);
   const tutorialStep = useGameStore((s) => s.tutorialStep);
@@ -29,7 +30,7 @@ export function ShopView() {
   const vouchers = useGameStore((s) => s.vouchers);
   const challengeDef = challengeId ? CHALLENGE_BY_ID[challengeId] : null;
   const noShopJokers = Boolean(challengeDef?.rules.noShopJokers || challengeDef?.rules.maxJokers === 0);
-  const maxJokers = getMaxJokers(deckId, vouchers, challengeId);
+  const maxJokers = getMaxJokers(deckId, vouchers, challengeId, negativeJokers.length);
   const priceOf = (base: number, kind: 'joker' | 'planet' | 'pack' | 'consumable' | 'voucher') =>
     getEffectiveShopPrice(base, shop?.halfPrice ?? false, vouchers, stakeId, kind, deckId);
   const rerollShop = useGameStore((s) => s.rerollShop);
@@ -102,17 +103,23 @@ export function ShopView() {
             )}
             {shop.jokers.map((offer, idx) => {
               const def = JOKER_BY_ID[offer.id];
-              const cost = priceOf(def.price, 'joker');
+              const isNeg = Boolean(offer.isNegative);
+              const cost = priceOf(def.price + (isNeg ? 3 : 0), 'joker');
               const tutHighlight = tutorialStep === 'shop_jokers' && !offer.sold;
               return (
                 <div
                   key={`${offer.id}-${idx}`}
                   data-fx-id={`shop-joker-${idx}`}
-                  className={`shop-joker-item shop-offer-card ${tutHighlight ? 'tut-glow' : ''}`}
+                  className={`shop-joker-item shop-offer-card ${isNeg ? 'shop-joker-negative' : ''} ${tutHighlight ? 'tut-glow' : ''}`}
                   style={{ animationDelay: `${idx * 65}ms` }}
                 >
                   <div>
-                    <div style={{ fontSize: 20, fontWeight: 700, color: '#f5b935' }}>{def.glyph}</div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4 }}>
+                      <div style={{ fontSize: 20, fontWeight: 700, color: isNeg ? '#7cf6ff' : '#f5b935' }}>
+                        {def.glyph}
+                      </div>
+                      {isNeg && <span className="joker-ed-pill neg">NEG +1槽</span>}
+                    </div>
                     <div style={{ fontWeight: 700, fontSize: 13 }}>
                       {def.zh} <span style={{ fontSize: 10, color: '#9eb0c0' }}>{def.name}</span>
                     </div>
@@ -122,12 +129,13 @@ export function ShopView() {
                     className="px-btn sm gold"
                     disabled={offer.sold || money < cost}
                     onClick={() => {
-                      if (!offer.sold && money >= cost && jokersCount < maxJokers) {
+                      const canFit = isNeg ? maxJokers > 0 : jokersCount < maxJokers;
+                      if (!offer.sold && money >= cost && canFit) {
                         emitFx({
                           type: 'burst',
-                          tone: 'money',
+                          tone: isNeg ? 'xmult' : 'money',
                           selector: `[data-fx-id="shop-joker-${idx}"]`,
-                          count: 14,
+                          count: isNeg ? 18 : 14,
                         });
                       }
                       buyJoker(idx);
@@ -208,7 +216,7 @@ export function ShopView() {
                   <div
                     key={`${offer.id}-${idx}`}
                     data-fx-id={`shop-pack-${idx}`}
-                    className={`booster-pack-card shop-offer-card ${offer.sold ? 'sold' : ''} ${tutPack ? 'tut-glow' : ''}`}
+                    className={`booster-pack-card shop-offer-card ${offer.id === 'spektrapako' ? 'shop-pack-spectral' : ''} ${offer.sold ? 'sold' : ''} ${tutPack ? 'tut-glow' : ''}`}
                     style={{
                       borderColor: def.accent,
                       animationDelay: `${(idx + 1) * 75}ms`,

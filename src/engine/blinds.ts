@@ -1,4 +1,4 @@
-import type { BlindDef, BossId, StakeId } from '@/types/game';
+import type { BlindDef, BossId, Lang, StakeId } from '@/types/game';
 import { hasStakeAtLeast, stakeTargetMultiplier } from '@/data/stakes';
 
 export const MAX_ANTE = 8;
@@ -7,8 +7,9 @@ export const DISCARDS_PER_BLIND = 3;
 export const HAND_SIZE = 7;
 export const START_MONEY = 4;
 
-// Ante 1-8 克制滚雪球目标分曲线；进入无尽模式（Ante > 8）按指数攀升
+// Ante 1-8 克制滚雪球目标分曲线；Ante 9-14 迈向科学计数法，Ante 15+ 每次 ×6 飙升
 const ANTE_BASE = [300, 700, 1500, 3000, 5500, 9500, 15000, 24000];
+const ENDLESS_BASE = [55000, 150000, 480000, 1800000, 8000000, 42000000];
 
 export const BOSSES: Record<BossId, { name: string; zh: string; desc: string }> = {
   silento: { name: 'La Silento', zh: '无声考官', desc: '关闭朗读与例句提示，且每次出牌最多选 3 张词卡' },
@@ -38,9 +39,24 @@ export function rollBossOrder(rng: () => number = Math.random): BossId[] {
 }
 
 function baseForAnte(ante: number): number {
-  if (ante <= ANTE_BASE.length) return ANTE_BASE[ante - 1];
-  const extra = ante - ANTE_BASE.length;
-  return Math.round(ANTE_BASE[ANTE_BASE.length - 1] * Math.pow(1.85, extra));
+  if (ante <= ANTE_BASE.length) return ANTE_BASE[Math.max(0, ante - 1)];
+  const endlessIdx = ante - ANTE_BASE.length - 1;
+  if (endlessIdx < ENDLESS_BASE.length) return ENDLESS_BASE[endlessIdx];
+  return Math.round(42000000 * Math.pow(6, ante - 14));
+}
+
+/** 无尽模式阶梯称号（Ante 9-10 / 11-12 / 13+，三语无彩色 Emoji） */
+export function endlessTierName(ante: number, lang: Lang): string {
+  if (ante >= 13) {
+    return lang === 'en' ? 'Supernova Abyss' : lang === 'eo' ? 'Supernova Abismo' : '超新星深渊';
+  }
+  if (ante >= 11) {
+    return lang === 'en' ? 'Astral Singularity' : lang === 'eo' ? 'Astrosingulareco' : '星穹奇点';
+  }
+  if (ante >= 9) {
+    return lang === 'en' ? 'Endless Orbit' : lang === 'eo' ? 'Senfina Orbito' : '无尽轨道';
+  }
+  return '';
 }
 
 /** 第 ante 关（1 起，支持 >8 无尽模式）第 index 个盲注（0 小 / 1 大 / 2 Boss） */

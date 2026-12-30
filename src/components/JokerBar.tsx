@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as R
 import { JOKER_BY_ID } from '@/data/jokers';
 import { VOUCHER_BY_ID } from '@/data/vouchers';
 import { CONSUMABLE_BY_ID, MAX_CONSUMABLES } from '@/data/consumables';
-import { getMaxJokers, useGameStore } from '@/engine/runStore';
+import { getMaxJokers, jokerSellValue, useGameStore } from '@/engine/runStore';
 import { sfx } from '@/audio/sfx';
 import { emitFx } from '@/motion/fxBus';
 import { useFlipLayout } from '@/motion/useFlipLayout';
@@ -25,10 +25,12 @@ interface DragSession {
 
 export function JokerBar() {
   const jokers = useGameStore((s) => s.jokers);
+  const negativeJokers = useGameStore((s) => s.negativeJokers);
+  const polychromeJokers = useGameStore((s) => s.polychromeJokers);
   const deckId = useGameStore((s) => s.deckId);
   const vouchers = useGameStore((s) => s.vouchers);
   const challengeId = useGameStore((s) => s.challengeId);
-  const maxJokers = getMaxJokers(deckId, vouchers, challengeId);
+  const maxJokers = getMaxJokers(deckId, vouchers, challengeId, negativeJokers.length);
   const consumables = useGameStore((s) => s.consumables);
   const playback = useGameStore((s) => s.playback);
   const activeJokerId = playback?.activeJokerId ?? null;
@@ -184,10 +186,32 @@ export function JokerBar() {
       <div className="joker-list" ref={listRef}>
         {jokers.map((id, idx) => {
           const def = JOKER_BY_ID[id];
-          const refund = Math.max(1, Math.floor(def.price / 2));
+          const isNeg = negativeJokers.includes(id);
+          const isPoly = polychromeJokers.includes(id);
+          const refund = jokerSellValue(id, isNeg, isPoly);
           const isTriggered = activeJokerId === id && playback && !playback.done;
           const isDragging = dragVisual?.id === id;
           const isDropTarget = dragVisual !== null && dragVisual.id !== id && dragVisual.targetIdx === idx;
+          const edNotes: string[] = [];
+          if (isNeg) {
+            edNotes.push(
+              lang === 'en'
+                ? 'Negative (+1 Joker slot, +$2 sell)'
+                : lang === 'eo'
+                  ? 'Negativo (+1 ĵoker-loko, +$2)'
+                  : '负片（小丑槽 +1，售价 +$2）',
+            );
+          }
+          if (isPoly) {
+            edNotes.push(
+              lang === 'en'
+                ? 'Polychrome (×1.5 Mult, +$2 sell)'
+                : lang === 'eo'
+                  ? 'Polikromo (×1.5 Multobligo, +$2)'
+                  : '多彩（每次计分 ×1.5 倍率，售价 +$2）',
+            );
+          }
+          const tooltip = `${def.name} (${def.zh})${edNotes.length > 0 ? `\n[${edNotes.join(' · ')}]` : ''}\n${def.desc}`;
           const cardStyle: CSSProperties = isDragging
             ? {
                 transform: `translate3d(${dragVisual.dx}px, -6px, 0) rotate(${dragVisual.tiltDeg}deg) scale(1.06)`,
@@ -204,13 +228,21 @@ export function JokerBar() {
               key={id}
               data-flip-key={isDragging ? undefined : id}
               data-fx-id={`joker-${id}`}
-              className={`joker-card ${def.rarity} ${isTriggered ? 'trigger' : !isDragging ? 'joker-idle' : ''} ${
+              className={`joker-card ${def.rarity} ${isNeg ? 'joker-negative' : ''} ${
+                isPoly ? 'joker-polychrome' : ''
+              } ${isTriggered ? 'trigger' : !isDragging ? 'joker-idle' : ''} ${
                 isDragging ? 'joker-dragging' : ''
               } ${isDropTarget ? 'joker-drop-target' : ''}`}
               style={cardStyle}
               onPointerDown={(e) => handleJokerPointerDown(id, e)}
-              title={`${def.name} (${def.zh})\n${def.desc}`}
+              title={tooltip}
             >
+              {(isNeg || isPoly) && (
+                <div className="joker-ed-badges">
+                  {isNeg && <span className="joker-ed-pill neg">NEG +1</span>}
+                  {isPoly && <span className="joker-ed-pill poly">❖×1.5</span>}
+                </div>
+              )}
               {isTriggered && (
                 <div key={playback.stepIndex} className={`joker-pop-badge tone-${playback.floatingTone}`}>
                   {playback.floatingText}
@@ -218,7 +250,7 @@ export function JokerBar() {
               )}
               <div className="joker-glyph">{def.glyph}</div>
               <div className="joker-zh">{lang === 'zh' ? def.zh : def.name}</div>
-              <div style={{ fontSize: 9, color: '#b4bec7', lineHeight: 1.2 }}>
+              <div className="joker-desc-mini" style={{ fontSize: 9, color: '#b4bec7', lineHeight: 1.2 }}>
                 {def.desc.slice(0, 18)}
                 {def.desc.length > 18 ? '…' : ''}
               </div>
