@@ -1,8 +1,8 @@
-import type { Lang, PartOfSpeech, Theme } from '@/types/game';
+import type { FontMode, Lang, PartOfSpeech, Theme } from '@/types/game';
 
 export const STRINGS = {
   zh: {
-    brandSub: 'ESPERANTA KARTO-LUDO · 世界语小丑牌 v1.5',
+    brandSub: 'ESPERANTA KARTO-LUDO · 世界语小丑牌 v1.6.1',
     startRun: '开始新牌局 (EKI!)',
     startTutorial: '新手教程 (Lernilo)',
     vortaro: '词典图鉴',
@@ -80,9 +80,13 @@ export const STRINGS = {
     endlessBadge: '∞ 无尽模式',
     handDragHint: '支持拖拽手牌调整计分顺序',
     blueSealTriggered: '● 蓝蜡封触发',
+    // v1.7 字体模式
+    fontSetting: '界面字体（像素 / 混排 / 清晰）',
+    fontSettingHint: '英文与世界语看着别扭？切到「正文清晰」或「全界面清晰」',
+    fontToggleTitle: '切换字体：像素 → 混排 → 清晰',
   },
   en: {
-    brandSub: 'ESPERANTA KARTO-LUDO · Esperanto Poker Roguelike v1.5',
+    brandSub: 'ESPERANTA KARTO-LUDO · Esperanto Poker Roguelike v1.6.1',
     startRun: 'Start New Run (EKI!)',
     startTutorial: 'Tutorial (Lernilo)',
     vortaro: 'Dictionary',
@@ -160,9 +164,13 @@ export const STRINGS = {
     endlessBadge: '∞ ENDLESS',
     handDragHint: 'Drag cards to reorder scoring',
     blueSealTriggered: '● Blue Seal Triggered',
+    // v1.7 font mode
+    fontSetting: 'Font Style (Pixel / Hybrid / Clean)',
+    fontSettingHint: 'Pixel text hard to read? Try Hybrid or Clean Sans',
+    fontToggleTitle: 'Switch font: Pixel → Hybrid → Clean',
   },
   eo: {
-    brandSub: 'ESPERANTA KARTO-LUDO · v1.5',
+    brandSub: 'ESPERANTA KARTO-LUDO · v1.6.1',
     startRun: 'NOVA LUDO (EKI!)',
     startTutorial: 'Lernilo (Gvidilo)',
     vortaro: 'Vortaro',
@@ -240,6 +248,10 @@ export const STRINGS = {
     endlessBadge: '∞ SENFINA',
     handDragHint: 'Trenu kartojn por reordigi',
     blueSealTriggered: '● Blua Sigelo Aktivigita',
+    // v1.7 tiparo
+    fontSetting: 'Tiparo (Piksela / Miksita / Klara)',
+    fontSettingHint: 'Ĉu pikseloj malfacile legeblas? Provu Miksitan aŭ Klaran',
+    fontToggleTitle: 'Ŝanĝi tiparon: Piksela → Miksita → Klara',
   },
 } as const;
 
@@ -253,6 +265,78 @@ export function nextLang(lang: Lang): Lang {
   if (lang === 'zh') return 'en';
   if (lang === 'en') return 'eo';
   return 'zh';
+}
+
+export const FONT_MODES: readonly FontMode[] = ['pixel', 'hybrid', 'clean'];
+
+export function nextFontMode(mode: FontMode): FontMode {
+  if (mode === 'pixel') return 'hybrid';
+  if (mode === 'hybrid') return 'clean';
+  return 'pixel';
+}
+
+const FONT_MODE_SHORT: Record<Lang, Record<FontMode, string>> = {
+  zh: { pixel: '像素', hybrid: '混排', clean: '清晰' },
+  en: { pixel: 'Pixel', hybrid: 'Hybrid', clean: 'Clean' },
+  eo: { pixel: 'Piks', hybrid: 'Miks', clean: 'Klara' },
+};
+
+const FONT_MODE_LABEL: Record<Lang, Record<FontMode, string>> = {
+  zh: { pixel: '复古像素', hybrid: '正文清晰', clean: '全界面清晰' },
+  en: { pixel: 'Pixel', hybrid: 'Hybrid', clean: 'Clean Sans' },
+  eo: { pixel: 'Piksela', hybrid: 'Miksita', clean: 'Klara' },
+};
+
+const FONT_MODE_DESC: Record<Lang, Record<FontMode, string>> = {
+  zh: {
+    pixel: '全站复古像素字，原汁原味的 Balatro 牌桌氛围',
+    hybrid: '标题与按钮保留像素风，词卡 / 答题 / 词典正文换成清晰无衬线',
+    clean: '全界面清晰无衬线，英文与世界语 ĉ ĝ ĥ ĵ ŝ ŭ 阅读零别扭',
+  },
+  en: {
+    pixel: 'Retro pixel font everywhere, the classic Balatro table vibe',
+    hybrid: 'Pixel titles & buttons, clean sans for cards, quizzes and dictionary',
+    clean: 'Clean sans-serif everywhere, easy on English and ĉ ĝ ĥ ĵ ŝ ŭ',
+  },
+  eo: {
+    pixel: 'Retroa piksela tiparo ĉie, klasika Balatro-etoso',
+    hybrid: 'Pikselaj titoloj kaj butonoj, klara tiparo por kartoj kaj vortaro',
+    clean: 'Klara senserifa tiparo ĉie, facile legebla ĉ ĝ ĥ ĵ ŝ ŭ',
+  },
+};
+
+const FONT_MODE_TOAST: Record<Lang, Record<FontMode, string>> = {
+  zh: {
+    pixel: '字体已切换：复古像素',
+    hybrid: '字体已切换：正文清晰（标题保留像素）',
+    clean: '字体已切换：全界面清晰',
+  },
+  en: {
+    pixel: 'Font: Pixel (retro)',
+    hybrid: 'Font: Hybrid (clean body text)',
+    clean: 'Font: Clean Sans everywhere',
+  },
+  eo: {
+    pixel: 'Tiparo: Piksela',
+    hybrid: 'Tiparo: Miksita (klara teksto)',
+    clean: 'Tiparo: Klara ĉie',
+  },
+};
+
+export function fontModeShort(lang: Lang, mode: FontMode): string {
+  return FONT_MODE_SHORT[lang][mode];
+}
+
+export function fontModeLabel(lang: Lang, mode: FontMode): string {
+  return FONT_MODE_LABEL[lang][mode];
+}
+
+export function fontModeDesc(lang: Lang, mode: FontMode): string {
+  return FONT_MODE_DESC[lang][mode];
+}
+
+export function fontModeToast(lang: Lang, mode: FontMode): string {
+  return FONT_MODE_TOAST[lang][mode];
 }
 
 const THEME_LABELS: Record<Lang, Record<Theme, string>> = {

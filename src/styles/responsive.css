@@ -756,3 +756,86 @@
     text-align: center;
   }
 }
+
+/* ==================== Font modes (hybrid / clean) - tablet & mobile fit ==================== */
+@media (max-width: 1024px) {
+  :root[data-font-mode='hybrid'] .card-word,
+  :root[data-font-mode='clean'] .card-word {
+    font-size: 11px;
+    letter-spacing: 0;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+    hyphens: none;
+  }
+
+  .settings-font-section,
+  .font-preview-box {
+    max-width: 100%;
+    min-width: 0;
+  }
+}
+
+@media (max-width: 768px) {
+  /* Aa font button joins the wrapping topbar-actions row: no horizontal overflow */
+  .top-btn-font {
+    flex: 0 0 auto;
+    padding: 4px 7px;
+    white-space: nowrap;
+  }
+
+  :root[data-font-mode='clean'] .topbar-brand {
+    font-size: 13px;
+    letter-spacing: 0.3px;
+  }
+
+  :root[data-font-mode='clean'] .title-logo {
+    font-size: 38px;
+    letter-spacing: 1px;
+  }
+
+  :root[data-font-mode='clean'] .title-sub {
+    letter-spacing: 0.5px;
+  }
+
+  /* 82-84px card faces: long words (universitato / samideano / kompreneble) never overflow */
+  :root[data-font-mode='hybrid'] .card-word,
+  :root[data-font-mode='clean'] .card-word {
+    font-size: 10.5px;
+    letter-spacing: 0;
+    line-height: 1.2;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    hyphens: none;
+  }
+
+  :root[data-font-mode='hybrid'] .title-cards-preview .card-word,
+  :root[data-font-mode='clean'] .title-cards-preview .card-word {
+    font-size: 10px;
+  }
+
+  :root[data-font-mode='clean'] .px-btn {
+    font-size: 13px;
+  }
+
+  :root[data-font-mode='clean'] .px-btn.sm {
+    font-size: 12px;
+  }
+
+  :root[data-font-mode='clean'] .quiz-opt {
+    font-size: 14px;
+  }
+
+  .settings-font-section .px-btn.sm {
+    flex: 1 1 30%;
+    padding: 6px 4px;
+    white-space: normal;
+  }
+
+  .font-preview-display {
+    font-size: 17px;
+  }
+
+  .font-preview-body {
+    font-size: 13px;
+  }
+}

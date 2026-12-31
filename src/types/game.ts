@@ -456,6 +456,8 @@ export interface QuizQuestion {
   silent?: boolean;
 }
 
+export type FontMode = 'pixel' | 'hybrid' | 'clean';
+
 export interface Settings {
   crt: boolean;
   lowPower: boolean;
@@ -467,6 +469,7 @@ export interface Settings {
   autoSpeak: boolean;
   speechSpeed: number;
   scoreSpeed: 1 | 2;
+  fontMode: FontMode;
 }
 
 export interface SaveStats {

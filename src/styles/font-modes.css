@@ -1,0 +1,212 @@
+/* ==========================================================================
+ * VortLudo - Font modes (pixel / hybrid / clean)
+ * Root attribute: document.documentElement.dataset.fontMode
+ *   :root[data-font-mode='pixel']   (default, defined in pixel-theme.css :root)
+ *   :root[data-font-mode='hybrid']  titles/buttons pixel, reading text clean sans
+ *   :root[data-font-mode='clean']   whole UI clean sans
+ * Mobile / tablet sizing tweaks for these modes live in responsive.css.
+ * ========================================================================== */
+
+/* ---------- Hybrid: pixel brand + clean reading text ---------- */
+:root[data-font-mode='hybrid'] {
+  --font-px: var(--font-pixel);
+  --font-body: var(--font-clean);
+}
+
+:root[data-font-mode='hybrid'],
+:root[data-font-mode='hybrid'] body,
+:root[data-font-mode='hybrid'] #root {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+:root[data-font-mode='hybrid'] .title-logo,
+:root[data-font-mode='hybrid'] .title-sub,
+:root[data-font-mode='hybrid'] .topbar-brand,
+:root[data-font-mode='hybrid'] .px-btn,
+:root[data-font-mode='hybrid'] .top-btn,
+:root[data-font-mode='hybrid'] .font-preview-display {
+  -webkit-font-smoothing: none;
+}
+
+:root[data-font-mode='hybrid'] .card-word {
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+  hyphens: none;
+}
+
+:root[data-font-mode='hybrid'] .quiz-opt {
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 1.3;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+:root[data-font-mode='hybrid'] .vortaro-item {
+  line-height: 1.4;
+}
+
+/* ---------- Clean: whole UI in clean sans ---------- */
+:root[data-font-mode='clean'] {
+  --font-px: var(--font-clean);
+  --font-body: var(--font-clean);
+}
+
+:root[data-font-mode='clean'],
+:root[data-font-mode='clean'] body,
+:root[data-font-mode='clean'] #root {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+:root[data-font-mode='clean'] .title-logo {
+  letter-spacing: 1.5px;
+  font-weight: 800;
+}
+
+:root[data-font-mode='clean'] .title-sub {
+  letter-spacing: 0.8px;
+  font-weight: 600;
+}
+
+:root[data-font-mode='clean'] .topbar-brand {
+  letter-spacing: 0.5px;
+  font-weight: 800;
+}
+
+:root[data-font-mode='clean'] .top-btn {
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 1.25;
+}
+
+:root[data-font-mode='clean'] .px-btn {
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+  line-height: 1.25;
+}
+
+:root[data-font-mode='clean'] .px-btn.sm {
+  font-size: 12px;
+}
+
+:root[data-font-mode='clean'] .quiz-opt {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 1.3;
+}
+
+:root[data-font-mode='clean'] .card-word {
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: 0;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+  hyphens: none;
+}
+
+:root[data-font-mode='clean'] .setup-mode-tab {
+  letter-spacing: 0;
+  font-weight: 700;
+}
+
+/* ---------- Settings: font section + live preview box ---------- */
+.settings-font-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  background: linear-gradient(180deg, rgba(17, 22, 27, 0.9), rgba(13, 18, 23, 0.9));
+  border: 2px solid #30404e;
+  border-radius: 8px;
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.45);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.settings-font-section > .row,
+.settings-font-section .font-mode-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.settings-font-section .px-btn.sm {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.font-preview-box {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 10px 12px;
+  background: #0d1217;
+  border: 2px solid rgba(245, 185, 53, 0.45);
+  border-radius: 7px;
+  box-shadow:
+    inset 0 3px 8px rgba(0, 0, 0, 0.6),
+    0 0 0 1px rgba(29, 134, 255, 0.22),
+    0 0 14px rgba(29, 134, 255, 0.16);
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.font-preview-display {
+  font-family: var(--font-px);
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: 1px;
+  color: var(--gold);
+  text-shadow: 0 2px 0 #101519, 0 0 12px rgba(245, 185, 53, 0.35);
+  overflow-wrap: anywhere;
+}
+
+.font-preview-body {
+  font-family: var(--font-body);
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--cream);
+  overflow-wrap: anywhere;
+}
+
+.font-preview-hint {
+  font-family: var(--font-body);
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--cream-dim);
+  border-top: 1px dashed rgba(180, 190, 199, 0.28);
+  padding-top: 5px;
+  margin-top: 2px;
+}
+
+:root[data-font-mode='clean'] .font-preview-display {
+  letter-spacing: 0.8px;
+  font-weight: 800;
+}
+
+:root[data-font-mode='hybrid'] .font-preview-body,
+:root[data-font-mode='clean'] .font-preview-body,
+:root[data-font-mode='hybrid'] .font-preview-hint,
+:root[data-font-mode='clean'] .font-preview-hint {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* TopBar Aa font button */
+.top-btn-font {
+  white-space: nowrap;
+  flex: 0 0 auto;
+}

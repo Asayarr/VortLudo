@@ -1,6 +1,7 @@
 import type {
   AchievementId,
   ChallengeId,
+  FontMode,
   JokerId,
   Lang,
   SaveData,
@@ -36,6 +37,7 @@ export function defaultSave(): SaveData {
       autoSpeak: true,
       speechSpeed: 102,
       scoreSpeed: 1,
+      fontMode: 'pixel',
     },
     stats: { runs: 0, bestAnte: 0, bestHand: 0, answered: 0, correct: 0 },
     seenJokers: [],
@@ -131,6 +133,8 @@ export function parseSave(raw: string | null | undefined): SaveData {
     : [];
 
   const lang: Lang = s.lang === 'en' || s.lang === 'eo' ? s.lang : 'zh';
+  const fontMode: FontMode =
+    s.fontMode === 'pixel' || s.fontMode === 'hybrid' || s.fontMode === 'clean' ? s.fontMode : 'pixel';
 
   return {
     version: 1,
@@ -146,6 +150,7 @@ export function parseSave(raw: string | null | undefined): SaveData {
       autoSpeak: bool(s.autoSpeak, def.settings.autoSpeak),
       speechSpeed: Math.min(160, Math.max(70, Math.round(num(s.speechSpeed, def.settings.speechSpeed)))),
       scoreSpeed: s.scoreSpeed === 2 ? 2 : 1,
+      fontMode,
     },
     stats: {
       runs: num(st.runs, 0),

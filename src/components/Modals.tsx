@@ -11,7 +11,7 @@ import { emitFx } from '@/motion/fxBus';
 import { DECK_BY_ID } from '@/data/decks';
 import { STAKE_BY_ID } from '@/data/stakes';
 import { CHALLENGE_BY_ID } from '@/data/challenges';
-import { tr } from '@/i18n/strings';
+import { FONT_MODES, fontModeDesc, fontModeLabel, tr } from '@/i18n/strings';
 import { formatBigNum } from '@/engine/formatNum';
 import type { Lang } from '@/types/game';
 import { useRollingNumber } from '@/motion/useRollingNumber';
@@ -287,6 +287,32 @@ export function SettingsModal() {
                   {item.label}
                 </button>
               ))}
+            </div>
+          </div>
+          <div className="settings-font-section">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <span title={tr(settings.lang, 'fontSettingHint')}>Aa {tr(settings.lang, 'fontSetting')}</span>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                {FONT_MODES.map((id) => (
+                  <button
+                    key={id}
+                    type="button"
+                    data-testid={`settings-font-${id}`}
+                    className={`px-btn sm ${settings.fontMode === id ? 'gold' : 'blue'}`}
+                    onClick={() => {
+                      sfx.click();
+                      updateSettings({ fontMode: id });
+                    }}
+                  >
+                    {fontModeLabel(settings.lang, id)}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="font-preview-box">
+              <div className="font-preview-display">VORTLUDO · 1234</div>
+              <div className="font-preview-body">Saluton, ĉiuj! · vojaĝo / ĝojo · Hello World · 词根构词</div>
+              <div className="font-preview-hint">{fontModeDesc(settings.lang, settings.fontMode)}</div>
             </div>
           </div>
           <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>

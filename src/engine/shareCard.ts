@@ -445,7 +445,7 @@ export function renderShareCardCanvas(canvas: HTMLCanvasElement, data: RunShareD
 
   ctx.fillStyle = accentGold;
   ctx.textAlign = 'center';
-  ctx.fillText('★ ESPERANTO × BALATRO · v1.5', LOGICAL_W / 2, 418);
+  ctx.fillText('★ ESPERANTO × BALATRO · v1.6.1', LOGICAL_W / 2, 418);
 
   ctx.fillStyle = '#89b8a3';
   ctx.textAlign = 'right';

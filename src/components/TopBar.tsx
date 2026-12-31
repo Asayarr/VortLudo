@@ -1,6 +1,6 @@
 import { desktop, isTauri } from '@/platform/desktop';
 import { useGameStore } from '@/engine/runStore';
-import { nextLang, tr } from '@/i18n/strings';
+import { fontModeShort, fontModeToast, nextFontMode, nextLang, tr } from '@/i18n/strings';
 import type { Lang } from '@/types/game';
 import { sfx } from '@/audio/sfx';
 
@@ -23,6 +23,7 @@ export function TopBar() {
   const setModal = useGameStore((s) => s.setModal);
   const bgmMuted = useGameStore((s) => s.save.settings.bgmMuted);
   const lang = useGameStore((s) => s.save.settings.lang);
+  const fontMode = useGameStore((s) => s.save.settings.fontMode);
   const updateSettings = useGameStore((s) => s.updateSettings);
 
   const onToggleTop = async () => {
@@ -67,6 +68,19 @@ export function TopBar() {
           title="切换语言：中文 → EN → EO"
         >
           ⇄ {LANG_LABEL[lang]}
+        </button>
+        <button
+          className="top-btn top-btn-font"
+          data-testid="font-toggle"
+          onClick={() => {
+            const next = nextFontMode(fontMode);
+            updateSettings({ fontMode: next });
+            sfx.click();
+            showToast(fontModeToast(lang, next));
+          }}
+          title={tr(lang, 'fontToggleTitle')}
+        >
+          Aa {fontModeShort(lang, fontMode)}
         </button>
         <button
           className={`top-btn ${!bgmMuted ? 'active' : ''}`}

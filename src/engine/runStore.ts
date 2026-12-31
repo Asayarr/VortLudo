@@ -9,6 +9,7 @@ import type {
   CardInstance,
   ChallengeId,
   ConsumableId,
+  FontMode,
   HandRankId,
   JokerId,
   QuizMode,
@@ -281,6 +282,12 @@ interface GameStore {
 
 let uidCounter = 1;
 const nextUid = () => `c_${uidCounter++}`;
+
+/** 把字体模式同步到 <html data-font-mode>，由 CSS 变量切换像素 / 混排 / 清晰字体 */
+export function applyFontModeDom(mode: FontMode): void {
+  if (typeof document === 'undefined' || !document.documentElement) return;
+  document.documentElement.dataset.fontMode = mode;
+}
 
 export function shopPrice(base: number, halfPrice: boolean): number {
   return halfPrice ? Math.max(1, Math.floor(base / 2)) : base;
@@ -716,7 +723,12 @@ export const useGameStore = create<GameStore>((set, get) => {
         if (ql === 'eo' || ql === 'zh' || ql === 'en') {
           save.settings.lang = ql;
         }
+        const qf = new URLSearchParams(window.location.search).get('font');
+        if (qf === 'pixel' || qf === 'hybrid' || qf === 'clean') {
+          save.settings.fontMode = qf;
+        }
       }
+      applyFontModeDom(save.settings.fontMode);
       registerCustomWords(save.customWords);
       setAudio(save.settings.volume, save.settings.muted);
       setSpeechAudio(save.settings.volume, save.settings.muted, save.settings.speechSpeed);
@@ -783,6 +795,7 @@ export const useGameStore = create<GameStore>((set, get) => {
       setAudio(nextSettings.volume, nextSettings.muted);
       setSpeechAudio(nextSettings.volume, nextSettings.muted, nextSettings.speechSpeed);
       bgm.configure(nextSettings.bgmVolume, nextSettings.bgmMuted, nextSettings.muted);
+      applyFontModeDom(nextSettings.fontMode);
       const nextSave: SaveData = { ...prev, settings: nextSettings };
       set({ save: nextSave });
       persist(nextSave);

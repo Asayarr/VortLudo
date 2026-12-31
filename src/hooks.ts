@@ -18,6 +18,13 @@ export function useGameEffects() {
   const setAlwaysOnTop = useGameStore((s) => s.setAlwaysOnTop);
   const phase = useGameStore((s) => s.phase);
   const blindKind = useGameStore((s) => s.blind.kind);
+  const fontMode = useGameStore((s) => s.save.settings.fontMode);
+
+  // 字体模式（像素 / 混排 / 清晰）实时同步到 <html data-font-mode>
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    document.documentElement.dataset.fontMode = fontMode;
+  }, [fontMode]);
 
   // 应用启动即自动播放 BGM，空闲预热离线世界语发音引擎
   useEffect(() => {

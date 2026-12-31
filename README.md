@@ -11,7 +11,7 @@
 [![Platform](https://img.shields.io/badge/platform-Web%20%7C%20Windows%20x64-2e8df0?style=flat-square)](#在线网页版与桌面端下载)
 [![Stack](https://img.shields.io/badge/Tauri%20v2-React%2019%20%2B%20TypeScript-f5b935?style=flat-square)](#技术栈与目录结构)
 [![Vocab](https://img.shields.io/badge/Vocab-800%20Words%20%28ZH%2FEN%2FEO%29%20%2B%2045%20Tabelvortoj-c482ff?style=flat-square)](#核心特色)
-[![Tests](https://img.shields.io/badge/Vitest-946%20Passing-38c26d?style=flat-square)](#本地开发与构建)
+[![Tests](https://img.shields.io/badge/Vitest-960%20Passing-38c26d?style=flat-square)](#本地开发与构建)
 
 [立即在线试玩（Web）](https://asayarr.github.io/VortLudo/) · [English (`?lang=en`)](https://asayarr.github.io/VortLudo/?lang=en) · [Esperanto (`?lang=eo`)](https://asayarr.github.io/VortLudo/?lang=eo) · [下载桌面版](https://github.com/Asayarr/VortLudo/releases/latest) · [核心玩法](#牌型阶梯与基础分) · [自定义词表](#自定义导入词表)
 
@@ -47,8 +47,8 @@
 
 | 发行文件 | 说明 |
 | :--- | :--- |
-| `VortLudo-v1.6.0-Windows-x64.exe` | 单文件绿色免安装版，下载双击即玩（约 4.2 MB） |
-| `VortLudo-v1.6.0-Windows-x64.zip` | 便携压缩包（内含 `VortLudo.exe` 与 `README.md`） |
+| `VortLudo-v1.6.1-Windows-x64.exe` | 单文件绿色免安装版，下载双击即玩（约 4.2 MB） |
+| `VortLudo-v1.6.1-Windows-x64.zip` | 便携压缩包（内含 `VortLudo.exe` 与 `README.md`） |
 | `SHA256SUMS.txt` | 发行包 SHA-256 校验值 |
 
 > **运行要求**：Windows 10 / 11（64 位），使用系统内置 Edge WebView2 运行时；无需联网，全部词库、音效与世界语语音合成均 100% 本地离线运行。
@@ -82,6 +82,7 @@
 ### 3. 100% 原创视听、移动端触屏与桌面端摸鱼体验
 - **全自研视听引擎**：WebGL 实时流动旋涡桌布 Shader、CRT 扫描线滤镜、Web Audio 自适应 3 氛围 Lo-fi 爵士配乐（牌局/商店/Boss 无缝切换）与连击升调复古音效，提供省电模式开关。
 - **中 / 英 / 世界语三语界面 + 手机/平板触屏响应式（v1.5）**：支持 `?lang=zh|en|eo` 直达；手机与平板浏览器自动切换为顶置紧凑 HUD、横向触控手牌与单列弹窗，随手掏出手机也能搓牌背词。
+- **三档字体自由切换（v1.6.1）**：顶栏 `Aa` 一键循环切换「**复古像素** / **正文清晰（标题像素混排）** / **全界面清晰**」，设置面板内置实时对比预览并自动持久化，亦支持 `?font=pixel|hybrid|clean` URL 参数直达（如 `?lang=en&font=clean`），拉丁字母与世界语带帽字母 `ĉ ĝ ĥ ĵ ŝ ŭ` 阅读零别扭。
 - **Windows 桌面增强**：无边框像素顶栏、全局老板键（`Ctrl+Alt+H`）隐藏至系统托盘并自动静音、`F8` 窗口置顶、`F11` 全屏切换、原子写入本机自动存档。
 
 ---
@@ -148,7 +149,7 @@
 - **桌面壳**：Tauri v2（Rust + `tauri-plugin-global-shortcut` + 系统托盘）
 - **前端界面**：React 19 + TypeScript 5.9 + Vite 7 + Zustand 5
 - **离线发音与音频**：`mespeak`（eSpeak `eo` 语音包）+ 纯 Web Audio API 实时合成
-- **测试框架**：Vitest 3（16 个测试文件，946 条自动化校验）
+- **测试框架**：Vitest 3（17 个测试文件，960 条自动化校验）
 
 ```text
 VortLudo/
@@ -160,7 +161,7 @@ VortLudo/
 │   ├── i18n/         # 简体中文 / English / Esperanto 三语词典
 │   ├── motion/       # 纯 TS 60fps 弹簧物理、FLIP 布局滑移、滚轮数字与粒子 FX 事件总线
 │   ├── platform/     # Tauri 桌面桥接与浏览器降级
-│   └── styles/       # 暗黑像素主题、60fps 动效、v1.5 收集/挑战样式与手机/平板响应式样式
+│   └── styles/       # 暗黑像素主题、60fps 动效、v1.5/v1.6 样式、三档字体模式与手机/平板响应式样式
 ├── src-tauri/        # Rust 原生窗口、全局快捷键、托盘与原子存档读写
 └── scripts/          # 像素应用图标生成脚本
 ```
@@ -179,7 +180,7 @@ VortLudo/
 # 安装依赖
 pnpm install
 
-# 运行全部单元测试（926 项）
+# 运行全部单元测试（960 项）
 pnpm test
 
 # 类型检查与前端生产构建
